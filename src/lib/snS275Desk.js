@@ -25,12 +25,14 @@ function pen12Desk(prefix) {
 
 export const SN_PEN_12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_PEN_12_T${index + 1}`);
 export const NF_PEN_12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_PEN_12_T${index + 1}`);
+export const NF_PEN_12_DIR_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_PEN_12_DIR_T${index + 1}`);
 export const SN_TGT_PEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_TGT_PEN12_T${index + 1}`);
 export const NF_TGT_PEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_TGT_PEN12_T${index + 1}`);
 export const SN_TR_PEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_TR_PEN12_T${index + 1}`);
 export const NF_TR_PEN_12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_TR_PEN_12_T${index + 1}`);
 export const SN_PEN_12_DESK = pen12Desk('SN_PEN_12');
 export const NF_PEN_12_DESK = pen12Desk('NF_PEN_12');
+export const NF_PEN_12_DIR_DESK = pen12Desk('NF_PEN_12_DIR');
 export const SN_TGT_PEN12_DESK = pen12Desk('SN_TGT_PEN12');
 export const NF_TGT_PEN12_DESK = pen12Desk('NF_TGT_PEN12');
 export const SN_TR_PEN12_DESK = pen12Desk('SN_TR_PEN12');

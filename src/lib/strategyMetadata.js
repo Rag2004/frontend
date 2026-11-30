@@ -1,5 +1,5 @@
 import { clockBookDesk } from './clockBookDesk';
-import { NF_PEN_12_DESK, NF_TGT_PEN12_DESK, NF_TR_PEN_12_DESK, SN_PEN_12_DESK, SN_TGT_PEN12_DESK, SN_TR_PEN12_DESK } from './snS275Desk';
+import { NF_PEN_12_DESK, NF_PEN_12_DIR_DESK, NF_TGT_PEN12_DESK, NF_TR_PEN_12_DESK, SN_PEN_12_DESK, SN_TGT_PEN12_DESK, SN_TR_PEN12_DESK } from './snS275Desk';
 
 /** Shared static schedule metadata; backend strategy IDs remain unchanged. */
 
@@ -25,6 +25,7 @@ export const STRATEGY_METADATA = {
   GL_1: { entry: '09:16' },
   ...SN_PEN_12_DESK,
   ...NF_PEN_12_DESK,
+  ...NF_PEN_12_DIR_DESK,
   ...SN_TGT_PEN12_DESK,
   ...NF_TGT_PEN12_DESK,
   ...SN_TR_PEN12_DESK,

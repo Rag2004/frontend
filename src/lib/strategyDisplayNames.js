@@ -14,7 +14,9 @@ function stripVersionSuffix(id) {
 export function getStrategyDisplayName(strategyId) {
   const sid = String(strategyId || '');
   if (DISPLAY_ALIASES[sid]) return DISPLAY_ALIASES[sid];
-  return stripVersionSuffix(sid);
+  const name = stripVersionSuffix(sid);
+  if (sid.startsWith('NF_PEN_12_DIR')) return `${name} (not final)`;
+  return name;
 }
 
 /**

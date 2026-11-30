@@ -1,4 +1,4 @@
-import { NF_PEN_12_PARENT_IDS, NF_TGT_PEN12_PARENT_IDS, NF_TR_PEN_12_PARENT_IDS, SN_PEN_12_PARENT_IDS, SN_TGT_PEN12_PARENT_IDS, SN_TR_PEN12_PARENT_IDS } from './snS275Desk';
+import { NF_PEN_12_DIR_PARENT_IDS, NF_PEN_12_PARENT_IDS, NF_TGT_PEN12_PARENT_IDS, NF_TR_PEN_12_PARENT_IDS, SN_PEN_12_PARENT_IDS, SN_TGT_PEN12_PARENT_IDS, SN_TR_PEN12_PARENT_IDS } from './snS275Desk';
 
 /** Frontend-only DTE bucket filters for Setup & Risk (backend IDs unchanged). */
 
@@ -22,6 +22,9 @@ const NIFTY_MULTI = [DTE_FILTERS.NIFTY_0DT, DTE_FILTERS.NIFTY_1DT, DTE_FILTERS.N
 const NF_S90_IDS = Array.from({ length: 23 }, (_, index) => `NF_S90_T${index + 1}`);
 const SN_275_IDS = Array.from({ length: 23 }, (_, index) => `SN_275_T${index + 1}`);
 const CLOCK_FAMILY = /^(.+)_T(\d+)$/;
+const FAMILY_LABELS = {
+  NF_PEN_12_DIR: 'NF_PEN_12_DIR (not final)',
+};
 
 /** Backend strategy ID → filter bucket membership. */
 const STRATEGY_DTE_BUCKETS = {
@@ -46,6 +49,7 @@ const STRATEGY_DTE_BUCKETS = {
   MANUAL_TEST: [DTE_FILTERS.SENSEX_0DT],
   ...Object.fromEntries(SN_PEN_12_PARENT_IDS.map((id) => [id, [DTE_FILTERS.SENSEX_0DT]])),
   ...Object.fromEntries(NF_PEN_12_PARENT_IDS.map((id) => [id, [DTE_FILTERS.NIFTY_0DT]])),
+  ...Object.fromEntries(NF_PEN_12_DIR_PARENT_IDS.map((id) => [id, NIFTY_MULTI])),
   ...Object.fromEntries(SN_TGT_PEN12_PARENT_IDS.map((id) => [id, [DTE_FILTERS.SENSEX_0DT]])),
   ...Object.fromEntries(NF_TGT_PEN12_PARENT_IDS.map((id) => [id, [DTE_FILTERS.NIFTY_0DT]])),
   ...Object.fromEntries(SN_TR_PEN12_PARENT_IDS.map((id) => [id, [DTE_FILTERS.SENSEX_0DT]])),
@@ -111,7 +115,7 @@ function splitClockFamilies(strategies) {
     members.sort((a, b) => clockBookIndex(a?.id) - clockBookIndex(b?.id));
     sections.push({
       id: `family:${family}`,
-      label: family,
+      label: FAMILY_LABELS[family] || family,
       strategies: members,
       collapsible: true,
       familyToggle: true,
