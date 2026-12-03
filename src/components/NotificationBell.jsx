@@ -1,32 +1,50 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, AlertTriangle, AlertOctagon, CircleSlash, Volume2, VolumeX } from 'lucide-react';
-import { getStrategyDisplayName } from '../lib/strategyDisplayNames';
-import { API, deskFetch } from '../config/deskApi';
+import { useEffect, useRef, useState } from 'react';
+import { Bell, AlertTriangle, AlertOctagon, Volume2, VolumeX } from 'lucide-react';
+import { DESK_ROOT } from '../config/deskApi';
 
 const SOUND_KEY = 'desk_alert_sound_on';
-// Served from the dashboard image root. /pnl/sounds/ 404s because nginx only aliases /pnl/assets/.
-const SOUND_SRC = '/sounds/desk-alert.mp3';
 
-function alertTitle(code) {
-  if (code === 'BROKER_POSITION_MISMATCH') return 'Position mismatch';
-  if (code === 'BROKER_PNL_DELTA') return 'PnL delta';
-  return 'Backend event';
+const SOUND_FILE = {
+  entry_exit: 'entry-exit.mp3',
+  target: 'target.mp3',
+  sl: 'sl.mp3',
+  rms: 'broker-rms.mp3',
+  position_mismatch: 'broker-rms.mp3',
+  pnl_mismatch: 'broker-rms.mp3',
+};
+
+function soundSrc(kind) {
+  const file = SOUND_FILE[kind];
+  if (!file) return '';
+  return `${DESK_ROOT}/sounds/${file}`;
 }
 
-function alertType(code) {
-  if (code === 'BROKER_POSITION_MISMATCH') return 'broker-mismatch';
-  if (code === 'BROKER_PNL_DELTA') return 'broker-pnl';
-  return 'ops';
+function playFile(audioRef, src) {
+  if (!src) return;
+  try {
+    if (!audioRef.current || audioRef.current.src !== new URL(src, window.location.href).href) {
+      const audio = new Audio(src);
+      audio.preload = 'auto';
+      audioRef.current = audio;
+    }
+    audioRef.current.currentTime = 0;
+    const played = audioRef.current.play();
+    if (played && typeof played.catch === 'function') {
+      played.catch(() => {});
+    }
+  } catch {
+    /* autoplay may be blocked until a user gesture */
+  }
 }
 
 /**
- * Small notification center for desk alerts.
+ * Message rows are only RMS, position mismatch, and PnL mismatch.
+ * Entry, exit, target, and stop-loss play a sound and do not appear here.
  *
- * @param {{ deskAlerts: any, onRefresh?: () => void }} props
+ * @param {{ alertMessages: any[], soundEvent: any, onDismiss?: (ids: string[]) => void }} props
  */
-export function NotificationBell({ deskAlerts, onRefresh }) {
+export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
   const [open, setOpen] = useState(false);
-  const [lastTotal, setLastTotal] = useState(0);
   const [hasNew, setHasNew] = useState(false);
   const [soundOn, setSoundOn] = useState(() => {
     try {
@@ -35,150 +53,35 @@ export function NotificationBell({ deskAlerts, onRefresh }) {
       return false;
     }
   });
-  const [dismissing, setDismissing] = useState(false);
-  const seenIdsRef = useRef(new Set());
-  const primedRef = useRef(false);
   const audioRef = useRef(null);
   const unlockedRef = useRef(false);
+  const lastSoundId = useRef('');
+  const prevTotal = useRef(0);
 
-  const summary = deskAlerts?.summary || {};
-  const rmsCount = summary.rms_rejections ?? deskAlerts?.risk_decisions?.count ?? 0;
-  const backendCount = summary.backend_events ?? deskAlerts?.operational_alerts?.count ?? 0;
-  const brokerCount = summary.broker_rejections ?? deskAlerts?.broker_rejections?.count ?? 0;
-  const brokerMismatchCount = summary.broker_position_mismatches ?? 0;
-  const brokerPnlCount = summary.broker_pnl_deltas ?? 0;
-  const total = Number.isFinite(rmsCount + backendCount + brokerCount)
-    ? rmsCount + backendCount + brokerCount
-    : 0;
-
-  const notifications = useMemo(() => {
-    const list = [];
-
-    const recentRisk = deskAlerts?.risk_decisions?.recent || [];
-    for (const item of recentRisk) {
-      const checks = (item.checks_failed || []).join(', ');
-      const msg = [
-        getStrategyDisplayName(item.strategy_id) || '—',
-        item.reason_code || '—',
-        checks || 'no checks_failed',
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      list.push({
-        key: `rms-${item.id || item.signal_id || item.ts_ist || item.ts}`,
-        id: item.id || null,
-        dismissable: Boolean(item.id),
-        type: 'rms',
-        title: 'RMS rejection',
-        message: msg,
-        tsSort: item.ts || '',
-        tsDisplay: item.ts_ist || '—',
-      });
-    }
-
-    const recentOps = deskAlerts?.operational_alerts?.recent || [];
-    for (const item of recentOps) {
-      list.push({
-        key: `op-${item.id || item.ts_ist || item.ts}`,
-        id: item.id || null,
-        dismissable: Boolean(item.id),
-        type: alertType(item.code),
-        title: alertTitle(item.code),
-        message: item.message || '—',
-        tsSort: item.ts || '',
-        tsDisplay: item.ts_ist || '—',
-        fingerprint: item.meta?.fingerprint || '',
-      });
-    }
-
-    const recentBr = deskAlerts?.broker_rejections?.recent || [];
-    for (const item of recentBr) {
-      const reason = (item.rejection_reason || '').trim();
-      const msg = [
-        item.broker_id || 'broker',
-        getStrategyDisplayName(item.strategy_id) || '—',
-        item.status || 'REJECTED',
-        reason || item.broker_status || 'no reason text',
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      list.push({
-        key: `br-${item.id || item.signal_id || item.ts_ist || item.ts}`,
-        id: item.id || null,
-        dismissable: Boolean(item.id),
-        type: 'broker',
-        title: 'Broker order',
-        message: msg,
-        tsSort: item.ts || '',
-        tsDisplay: item.ts_ist || '—',
-      });
-    }
-
-    return list.sort((a, b) => {
-      const ta = a.tsSort ? new Date(a.tsSort).getTime() : 0;
-      const tb = b.tsSort ? new Date(b.tsSort).getTime() : 0;
-      return tb - ta;
-    });
-  }, [deskAlerts]);
+  const notifications = (alertMessages || []).filter((item) => item && item.silent === false);
+  const total = notifications.length;
+  const rmsCount = notifications.filter((item) => item.kind === 'rms').length;
+  const positionCount = notifications.filter((item) => item.kind === 'position_mismatch').length;
+  const pnlCount = notifications.filter((item) => item.kind === 'pnl_mismatch').length;
 
   useEffect(() => {
-    if (total > lastTotal) {
-      setHasNew(true);
-    }
-    setLastTotal(total);
-  }, [total, lastTotal]);
+    if (total > prevTotal.current) setHasNew(true);
+    prevTotal.current = total;
+  }, [total]);
 
   useEffect(() => {
-    const ops = deskAlerts?.operational_alerts?.recent || [];
-    const risk = deskAlerts?.risk_decisions?.recent || [];
-    const broker = deskAlerts?.broker_rejections?.recent || [];
-    const ids = [
-      ...ops.map((x) => x.id || x.meta?.fingerprint || `${x.code}:${x.ts}`),
-      ...risk.map((x) => x.id || `rms:${x.signal_id}:${x.ts}`),
-      ...broker.map((x) => x.id || `br:${x.signal_id}:${x.ts}`),
-    ].filter(Boolean);
+    if (!soundEvent || !soundEvent.id || soundEvent.id === lastSoundId.current) return;
+    lastSoundId.current = soundEvent.id;
+    if (!soundOn) return;
+    playFile(audioRef, soundSrc(soundEvent.kind));
+  }, [soundEvent, soundOn]);
 
-    if (!primedRef.current) {
-      ids.forEach((id) => seenIdsRef.current.add(id));
-      primedRef.current = true;
-      return;
-    }
-
-    const fresh = ids.filter((id) => !seenIdsRef.current.has(id));
-    fresh.forEach((id) => seenIdsRef.current.add(id));
-    if (fresh.length === 0 || !soundOn) return;
-
-    playAlertSound();
-  }, [deskAlerts, soundOn]);
-
-  const hasAny = notifications.length > 0;
-  const dismissableIds = notifications.filter((n) => n.dismissable && n.id).map((n) => n.id);
+  const hasAny = total > 0;
 
   const handleToggle = () => {
     if (!hasAny) return;
-    setOpen((v) => !v);
+    setOpen((value) => !value);
     setHasNew(false);
-    if (soundOn && !unlockedRef.current) {
-      unlockedRef.current = true;
-      playAlertSound();
-    }
-  };
-
-  const playAlertSound = () => {
-    try {
-      if (!audioRef.current) {
-        const audio = new Audio(SOUND_SRC);
-        audio.preload = 'auto';
-        audioRef.current = audio;
-      }
-      audioRef.current.currentTime = 0;
-      const played = audioRef.current.play();
-      if (played && typeof played.catch === 'function') {
-        played.catch(() => {});
-      }
-    } catch {
-      /* autoplay may be blocked until a user gesture */
-    }
   };
 
   const toggleSound = () => {
@@ -191,26 +94,12 @@ export function NotificationBell({ deskAlerts, onRefresh }) {
     }
     if (next) {
       unlockedRef.current = true;
-      playAlertSound();
+      playFile(audioRef, soundSrc('rms'));
     }
   };
 
-  const dismissIds = async (ids) => {
-    const unique = [...new Set((ids || []).filter(Boolean))];
-    if (!unique.length || dismissing) return;
-    setDismissing(true);
-    try {
-      const r = await deskFetch(`${API}/desk/alerts/dismiss`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids: unique }),
-      });
-      if (r.ok && typeof onRefresh === 'function') {
-        await onRefresh();
-      }
-    } finally {
-      setDismissing(false);
-    }
+  const dismissIds = (ids) => {
+    if (typeof onDismiss === 'function') onDismiss(ids);
   };
 
   return (
@@ -255,63 +144,44 @@ export function NotificationBell({ deskAlerts, onRefresh }) {
                 )}
                 <span>{soundOn ? 'Sound on' : 'Sound off'}</span>
               </button>
-              {dismissableIds.length > 0 && (
-                <button
-                  type="button"
-                  disabled={dismissing}
-                  onClick={() => dismissIds(dismissableIds)}
-                  className="rounded border border-desk-border px-1.5 py-0.5 hover:bg-white/5 disabled:opacity-50"
-                >
-                  Dismiss all
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => dismissIds(notifications.map((item) => item.id))}
+                className="rounded border border-desk-border px-1.5 py-0.5 hover:bg-white/5"
+              >
+                Dismiss all
+              </button>
             </div>
           </div>
           <div className="mb-1 text-[0.65rem] text-desk-muted">
-            RMS {rmsCount} · Broker {brokerCount} · Pos {brokerMismatchCount} · PnL {brokerPnlCount} ·
-            Backend {backendCount}
+            RMS {rmsCount} · Pos {positionCount} · PnL {pnlCount}
           </div>
           <div className="max-h-72 space-y-1 overflow-auto pr-1 text-[0.75rem]">
-            {notifications.map((n) => (
+            {notifications.map((item) => (
               <div
-                key={n.key}
+                key={item.id}
                 className="flex items-start gap-2 rounded-desk-sm bg-slate-900/80 px-2 py-1.5"
               >
-                {n.type === 'rms' ? (
+                {item.kind === 'rms' ? (
                   <AlertTriangle className="mt-[2px] h-3.5 w-3.5 text-amber-300" aria-hidden />
-                ) : n.type === 'broker' ? (
-                  <CircleSlash className="mt-[2px] h-3.5 w-3.5 text-violet-300" aria-hidden />
-                ) : n.type === 'broker-pnl' ? (
-                  <AlertOctagon className="mt-[2px] h-3.5 w-3.5 text-amber-300" aria-hidden />
                 ) : (
                   <AlertOctagon className="mt-[2px] h-3.5 w-3.5 text-red-300" aria-hidden />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold">{n.title}</span>
-                    <span className="whitespace-nowrap font-mono text-[0.65rem] text-desk-muted tabular-nums">
-                      {n.tsDisplay}
-                    </span>
+                    <span className="truncate font-semibold">{item.title}</span>
                   </div>
-                  <div className="mt-0.5 break-words text-[0.72rem] text-slate-100">{n.message}</div>
-                  {n.dismissable && (
-                    <button
-                      type="button"
-                      disabled={dismissing}
-                      onClick={() => dismissIds([n.id])}
-                      className="mt-1 rounded border border-desk-border px-1.5 py-0.5 text-[0.65rem] text-desk-muted hover:bg-white/5 disabled:opacity-50"
-                    >
-                      Dismiss
-                    </button>
-                  )}
+                  <div className="mt-0.5 break-words text-[0.72rem] text-slate-100">{item.message}</div>
+                  <button
+                    type="button"
+                    onClick={() => dismissIds([item.id])}
+                    className="mt-1 rounded border border-desk-border px-1.5 py-0.5 text-[0.65rem] text-desk-muted hover:bg-white/5"
+                  >
+                    Dismiss
+                  </button>
                 </div>
               </div>
             ))}
-            {notifications.length === 0 && (
-              <div className="rounded-desk-sm bg-slate-900/50 px-2 py-2 text-center text-[0.75rem] text-desk-muted">
-                No desk alerts in the current window.
-              </div>
-            )}
           </div>
         </div>
       )}

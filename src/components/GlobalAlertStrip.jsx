@@ -21,10 +21,10 @@ function formatTime(d) {
  * @param {object | null} props.risk
  * @param {object | null} props.health
  * @param {object | null} props.connectivity
- * @param {object | null} props.deskAlerts — GET /api/desk/alerts (RMS rejections + operational)
+ * @param {object | null} props.alertMessages — alert module messages (RMS, position, PnL)
  * @param {Date | null} props.lastUpdated
  */
-export function GlobalAlertStrip({ risk, health, connectivity, deskAlerts, lastUpdated }) {
+export function GlobalAlertStrip({ risk, health, connectivity, alertMessages, lastUpdated }) {
   const lines = [];
 
   const backendDown = connectivity?.backend === 'error' || !connectivity;
@@ -85,55 +85,32 @@ export function GlobalAlertStrip({ risk, health, connectivity, deskAlerts, lastU
     });
   }
 
-  const rmsN = deskAlerts?.summary?.rms_rejections ?? deskAlerts?.risk_decisions?.count;
-  const staleN = deskAlerts?.summary?.stale_signal_hits;
-  const brokerMismatchN = deskAlerts?.summary?.broker_position_mismatches ?? 0;
-  const brokerPnlN = deskAlerts?.summary?.broker_pnl_deltas ?? 0;
-  const opN = deskAlerts?.summary?.backend_events ?? deskAlerts?.operational_alerts?.count;
-  const accounted =
-    (typeof brokerMismatchN === 'number' ? brokerMismatchN : 0) +
-    (typeof brokerPnlN === 'number' ? brokerPnlN : 0);
-  const otherOpN = typeof opN === 'number' ? Math.max(0, opN - accounted) : opN;
-  if (typeof brokerMismatchN === 'number' && brokerMismatchN > 0) {
+  const messages = Array.isArray(alertMessages) ? alertMessages : [];
+  const position = messages.find((item) => item.kind === 'position_mismatch');
+  const pnl = messages.find((item) => item.kind === 'pnl_mismatch');
+  const rmsItems = messages.filter((item) => item.kind === 'rms');
+  if (position) {
     lines.push({
-      key: 'broker-position-mismatch',
+      key: 'position-mismatch',
       icon: AlertOctagon,
       tone: 'danger',
-      text: `Position mismatch — ${brokerMismatchN} in last ${deskAlerts?.window_minutes ?? '—'}m. Open Broker Recon.`,
+      text: position.message || 'Position mismatch',
     });
   }
-  if (typeof brokerPnlN === 'number' && brokerPnlN > 0) {
+  if (pnl) {
     lines.push({
-      key: 'broker-pnl-delta',
+      key: 'pnl-mismatch',
       icon: AlertOctagon,
       tone: 'warning',
-      text: `PnL delta — ${brokerPnlN} in last ${deskAlerts?.window_minutes ?? '—'}m. Open Broker Recon.`,
+      text: pnl.message || 'PnL mismatch',
     });
   }
-  if (typeof rmsN === 'number' && rmsN > 0) {
-    const top = deskAlerts?.risk_decisions?.by_check;
-    const topStr =
-      top && typeof top === 'object'
-        ? Object.entries(top)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 3)
-            .map(([k, v]) => `${k}(${v})`)
-            .join(', ')
-        : '';
-    const stalePart = typeof staleN === 'number' && staleN > 0 ? ` · stale/time_freshness: ${staleN}` : '';
+  if (rmsItems.length > 0) {
     lines.push({
-      key: 'rms-rejections',
+      key: 'rms',
       icon: AlertTriangle,
       tone: 'warning',
-      text: `RMS rejected ${rmsN} signal(s) in last ${deskAlerts?.window_minutes ?? '—'}m${stalePart}${topStr ? ` — ${topStr}` : ''}`,
-    });
-  }
-  if (typeof otherOpN === 'number' && otherOpN > 0) {
-    lines.push({
-      key: 'backend-ops',
-      icon: AlertTriangle,
-      tone: 'warning',
-      text: `${otherOpN} backend operational alert(s) (Redis/publish/loops — search logs DESK_EVENT).`,
+      text: rmsItems[0].message || `RMS rejected ${rmsItems.length}`,
     });
   }
 

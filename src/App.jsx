@@ -63,7 +63,7 @@ function routerBasename() {
 }
 
 function AppShell() {
-  const { connected, reconnecting, lastEventAt, connectivity, deskAlerts, lastUpdated, refresh, pipelineOk, rmsOk, toeOk, redisOk, strategyWorkerStatus, strategyWorkerOk, risk, health } =
+  const { connected, reconnecting, lastEventAt, connectivity, lastUpdated, refresh, pipelineOk, rmsOk, toeOk, redisOk, strategyWorkerStatus, strategyWorkerOk, risk, health, alertMessages, soundEvent, dismissAlerts } =
     useDeskShell();
   const { authRequired, user, logout } = useAuth();
   const navigate = useNavigate();
@@ -223,7 +223,11 @@ function AppShell() {
             <span className={`session-pill ${pipelineOk ? 'session-pill--ok' : 'session-pill--warn'}`}>
               {pipelineOk ? 'Pipeline ready' : 'Check pipeline'}
             </span>
-            <NotificationBell deskAlerts={deskAlerts} onRefresh={refresh} />
+            <NotificationBell
+              alertMessages={alertMessages}
+              soundEvent={soundEvent}
+              onDismiss={dismissAlerts}
+            />
             {authRequired ? (
               <button
                 type="button"
@@ -246,7 +250,7 @@ function AppShell() {
           risk={risk}
           health={health}
           connectivity={connectivity}
-          deskAlerts={deskAlerts}
+          alertMessages={alertMessages}
           lastUpdated={lastUpdated}
         />
         <main id="main-content" className="main" tabIndex={-1}>
