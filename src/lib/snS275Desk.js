@@ -1,4 +1,4 @@
-/** Named entry clocks for the PEN_12 books, the 60% target copies, and the trail copies. The engine opens 30 seconds earlier. */
+/** Named entry clocks for the PEN_12 books, the 60% target copies, and the trail copies. The engine opens 10 seconds earlier. */
 
 const PEN_12_TIMES = [
   '09:20',
