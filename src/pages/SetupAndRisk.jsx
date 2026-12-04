@@ -792,7 +792,7 @@ export default function SetupAndRisk() {
                 const count = section.strategies.length;
                 const blocks = [];
                 if (collapsible) {
-                  const allLive = count > 0 && section.liveCount === count;
+                  const familyOn = section.liveCount > 0;
                   blocks.push(
                     <tbody key={`${section.id}-header`}>
                       <tr className="setup-dte-section__header-row">
@@ -857,9 +857,9 @@ export default function SetupAndRisk() {
                                   {familyLimitsBusy === section.id ? 'Saving' : 'Apply'}
                                 </button>
                                 <MiniToggle
-                                  checked={allLive}
-                                  onChange={() => setFamilyLive(section.strategies, !allLive)}
-                                  label={familyBusy ? '...' : (allLive ? 'ON' : 'OFF')}
+                                  checked={familyOn}
+                                  onChange={() => setFamilyLive(section.strategies, !familyOn)}
+                                  label={familyBusy ? '...' : (familyOn ? 'ON' : 'OFF')}
                                 />
                               </span>
                             )}
