@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis,
     CartesianGrid, Tooltip, ReferenceLine,
@@ -13,12 +13,26 @@ import {
     strategyMatchesIndex,
 } from '../lib/indexFilter';
 import { API } from '../config/deskApi';
+import AlgoSeriesPicker from './AlgoSeriesPicker';
 
 import { getStrategyDisplayName as cleanName } from '../lib/strategyDisplayNames';
 
 const Mono = ({ children, color, size = '0.85rem' }) => (
     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: size, color, fontVariantNumeric: 'tabular-nums' }}>{children}</span>
 );
+
+const STRAT_COLORS = ['#22d3ee', '#34d399', '#f87171', '#fbbf24', '#a78bfa', '#fb923c', '#e879f9'];
+
+function formatIstHm(ts) {
+    const n = Number(ts);
+    if (!Number.isFinite(n)) return '';
+    return new Date(n).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'Asia/Kolkata',
+    });
+}
 
 export default function MTMChart({
     embedded = false,
@@ -30,13 +44,15 @@ export default function MTMChart({
     const [strategies, setStrategies] = useState([]);
     const [underlyingKeys, setUnderlyingKeys] = useState([]);
     const [underlyingNames, setUnderlyingNames] = useState({});
-    const [selectedStrats, setSelectedStrats] = useState(new Set());
+    const [selectedAlgos, setSelectedAlgos] = useState(() => new Set());
     const [date, setDate] = useState(() => dateProp || new Date().toISOString().slice(0, 10));
     const [loading, setLoading] = useState(true);
     const [count, setCount] = useState(0);
     const [indexFilter, setIndexFilter] = useState(INDEX_FILTERS.ALL);
     const [strategyUnderlyingById, setStrategyUnderlyingById] = useState({});
+    const requestRef = useRef(0);
     const dateControlled = dateProp != null;
+    const chartHeight = embedded ? 350 : 420;
     const lockedIds = useMemo(() => {
         if (strategyFilter) return [strategyFilter];
         if (Array.isArray(strategyIds) && strategyIds.length) return strategyIds;
@@ -47,60 +63,6 @@ export default function MTMChart({
         if (dateControlled) setDate(dateProp);
     }, [dateControlled, dateProp]);
 
-    const STRAT_COLORS = ['#22d3ee', '#34d399', '#f87171', '#fbbf24', '#a78bfa', '#fb923c', '#e879f9'];
-
-    const loadChart = useCallback(() => {
-        fetch(`${API}/mtm-chart?date=${date}`)
-            .then(r => r.json())
-            .then(d => {
-                const points = d.points || [];
-                // Collect all strategy names
-                const stratSet = new Set();
-                const ulNames = d.underlying_names || {};
-                const ulKeySet = new Set();
-                const formatted = points.map(p => {
-                    const ts = new Date(p.ts);
-                    const timeStr = ts.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
-                    const row = {
-                        time: timeStr,
-                        ts: ts.getTime(),
-                        total_mtm: p.total_mtm,
-                        realized: p.realized,
-                        unrealized: p.unrealized,
-                    };
-                    const prices = p.underlying_prices || {};
-                    for (const [scrip, price] of Object.entries(prices)) {
-                        row[`spot_${scrip}`] = price;
-                        ulKeySet.add(scrip);
-                    }
-                    for (const [sid, mtm] of Object.entries(p.strategies || {})) {
-                        row[`strat_${sid}`] = mtm;
-                        stratSet.add(sid);
-                    }
-                    return row;
-                });
-                setChartData(formatted);
-                const stratArr = Array.from(stratSet);
-                setStrategies(stratArr);
-                setUnderlyingKeys(Array.from(ulKeySet));
-                setUnderlyingNames(ulNames);
-                if (lockedIds) {
-                    setSelectedStrats(new Set(lockedIds));
-                } else if (selectedStrats.size === 0 && stratArr.length > 0) {
-                    setSelectedStrats(new Set(stratArr));
-                }
-                setCount(d.count || 0);
-                setLoading(false);
-            })
-            .catch(() => setLoading(false));
-    }, [date, lockedIds]);
-
-    useEffect(() => { loadChart(); }, [loadChart]);
-    // Auto-refresh every 10s during market hours
-    useEffect(() => {
-        const id = setInterval(loadChart, 10000);
-        return () => clearInterval(id);
-    }, [loadChart]);
     useEffect(() => {
         fetch(`${API}/strategy-configs`)
             .then((r) => r.json())
@@ -123,41 +85,102 @@ export default function MTMChart({
         return matched.filter((sid) => allow.has(sid));
     }, [strategies, indexFilter, strategyUnderlyingById, lockedIds]);
 
+    const seriesIds = useMemo(() => {
+        if (lockedIds?.length) return lockedIds;
+        if (indexFilter !== INDEX_FILTERS.ALL) return visibleStrategies;
+        return Array.from(selectedAlgos);
+    }, [lockedIds, indexFilter, visibleStrategies, selectedAlgos]);
+
+    const seriesKey = useMemo(
+        () => seriesIds.map(String).filter(Boolean).sort().join(','),
+        [seriesIds],
+    );
+
+    const loadChart = useCallback(() => {
+        const requestId = ++requestRef.current;
+        const params = new URLSearchParams({ date });
+        if (seriesKey) params.set('strategy_ids', seriesKey);
+        fetch(`${API}/mtm-chart?${params.toString()}`)
+            .then((r) => {
+                if (!r.ok) throw new Error('mtm-chart');
+                return r.json();
+            })
+            .then((d) => {
+                if (requestId !== requestRef.current) return;
+                const points = d.points || [];
+                const stratSet = new Set();
+                const ulNames = d.underlying_names || {};
+                const ulKeySet = new Set();
+                const formatted = points.map((p) => {
+                    const ts = new Date(p.ts).getTime();
+                    const row = {
+                        ts,
+                        total_mtm: p.total_mtm,
+                        realized: p.realized,
+                        unrealized: p.unrealized,
+                    };
+                    const prices = p.underlying_prices || {};
+                    for (const [scrip, price] of Object.entries(prices)) {
+                        row[`spot_${scrip}`] = price;
+                        ulKeySet.add(scrip);
+                    }
+                    for (const [sid, mtm] of Object.entries(p.strategies || {})) {
+                        row[`strat_${sid}`] = mtm;
+                        stratSet.add(sid);
+                    }
+                    return row;
+                });
+                const stratArr = Array.isArray(d.strategy_ids) && d.strategy_ids.length
+                    ? d.strategy_ids
+                    : Array.from(stratSet);
+                setChartData(formatted);
+                setStrategies(stratArr);
+                setUnderlyingKeys(Array.from(ulKeySet));
+                setUnderlyingNames(ulNames);
+                setCount(d.count || formatted.length);
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (requestId === requestRef.current) setLoading(false);
+            });
+    }, [date, seriesKey]);
+
+    useEffect(() => { loadChart(); }, [loadChart]);
+    useEffect(() => {
+        const id = setInterval(loadChart, 10000);
+        return () => clearInterval(id);
+    }, [loadChart]);
+
     const visibleUnderlyingKeys = useMemo(() => {
         if (indexFilter === INDEX_FILTERS.NIFTY) return underlyingKeys.filter((k) => Number(k) === NIFTY_SCRIP);
         if (indexFilter === INDEX_FILTERS.SENSEX) return underlyingKeys.filter((k) => Number(k) === SENSEX_SCRIP);
         return underlyingKeys;
     }, [underlyingKeys, indexFilter]);
 
+    const sumIds = useMemo(() => {
+        if (lockedIds?.length) return lockedIds;
+        if (indexFilter !== INDEX_FILTERS.ALL) return visibleStrategies;
+        return null;
+    }, [lockedIds, indexFilter, visibleStrategies]);
+
     const filteredChartData = useMemo(() => {
-        const restrict = Boolean(lockedIds) || indexFilter !== INDEX_FILTERS.ALL;
-        if (!restrict) return chartData;
-        const ids = lockedIds
-            ? visibleStrategies.filter((sid) => selectedStrats.has(sid))
-            : visibleStrategies;
+        if (!sumIds) return chartData;
         return chartData.map((row) => {
             let total = 0;
-            for (const sid of ids) total += Number(row[`strat_${sid}`] || 0);
+            for (const sid of sumIds) total += Number(row[`strat_${sid}`] || 0);
             return { ...row, filtered_total_mtm: total };
         });
-    }, [chartData, indexFilter, visibleStrategies, lockedIds, selectedStrats]);
+    }, [chartData, sumIds]);
 
-    useEffect(() => {
-        if (strategyFilter) {
-            setSelectedStrats(new Set([strategyFilter]));
-            return;
-        }
-        setSelectedStrats(new Set(visibleStrategies));
-    }, [strategyFilter, visibleStrategies]);
-
-    const toggleStrat = (sid) => {
-        setSelectedStrats(prev => {
-            const next = new Set(prev);
-            if (next.has(sid)) next.delete(sid);
-            else next.add(sid);
-            return next;
-        });
-    };
+    const mainKey = strategyFilter
+        ? `strat_${strategyFilter}`
+        : (sumIds ? 'filtered_total_mtm' : 'total_mtm');
+    const mainName = strategyFilter
+        ? `${cleanName(strategyFilter)} MTM`
+        : (lockedIds ? 'Portfolio MTM' : 'Total MTM');
+    const overlayAlgos = lockedIds
+        ? []
+        : visibleStrategies.filter((sid) => selectedAlgos.has(sid));
 
     const CustomTooltip = ({ active, payload, label }) => {
         if (!active || !payload?.length) return null;
@@ -166,7 +189,7 @@ export default function MTMChart({
                 background: 'rgba(15,23,42,0.95)', border: '1px solid var(--border)',
                 borderRadius: 6, padding: '0.6rem 0.8rem', fontSize: '0.75rem',
             }}>
-                <div style={{ marginBottom: '0.4rem', fontWeight: 600 }}><Mono size="0.75rem">{label} IST</Mono></div>
+                <div style={{ marginBottom: '0.4rem', fontWeight: 600 }}><Mono size="0.75rem">{formatIstHm(label)} IST</Mono></div>
                 {payload.map((p, i) => (
                     <div key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
                         <span style={{ color: p.color, fontSize: '0.7rem' }}>{p.name}</span>
@@ -181,7 +204,6 @@ export default function MTMChart({
 
     return (
         <div style={{ background: embedded ? 'transparent' : 'var(--bg-card)', border: embedded ? 'none' : '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
-            {/* Header */}
             <div style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
                 padding: '0.5rem 0.75rem', background: 'rgba(0,0,0,0.3)',
@@ -196,11 +218,19 @@ export default function MTMChart({
                     </Mono>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    {!lockedIds && (
+                        <AlgoSeriesPicker
+                            strategies={visibleStrategies}
+                            selected={selectedAlgos}
+                            onChange={setSelectedAlgos}
+                            labelFor={cleanName}
+                        />
+                    )}
                     {strategyFilter ? (
                         <Mono color="var(--text-muted)" size="0.7rem">
                             Underlying: {indexFilterDisplayName(indexFilter)}
                         </Mono>
-                    ) : (
+                    ) : !lockedIds ? (
                         <select
                             value={indexFilter}
                             onChange={(e) => setIndexFilter(e.target.value)}
@@ -210,7 +240,7 @@ export default function MTMChart({
                             <option value={INDEX_FILTERS.NIFTY}>Nifty</option>
                             <option value={INDEX_FILTERS.SENSEX}>Sensex</option>
                         </select>
-                    )}
+                    ) : null}
                     {!dateControlled && (
                         <input type="date" value={date} onChange={e => setDate(e.target.value)}
                             style={{ padding: '0.2rem 0.4rem', fontSize: '0.75rem', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--border)', borderRadius: 4, color: 'var(--text)' }}
@@ -219,26 +249,8 @@ export default function MTMChart({
                 </div>
             </div>
 
-            {/* Strategy filter chips */}
-            {!strategyFilter && visibleStrategies.length > 0 && (
-                <div style={{ padding: '0.4rem 0.75rem', display: 'flex', gap: '0.3rem', flexWrap: 'wrap', borderBottom: '1px solid rgba(51,65,85,0.3)' }}>
-                    {visibleStrategies.map((sid, i) => (
-                        <button key={sid} onClick={() => toggleStrat(sid)} style={{
-                            padding: '0.15rem 0.5rem', fontSize: '0.65rem', fontWeight: 600,
-                            background: selectedStrats.has(sid) ? `${STRAT_COLORS[i % STRAT_COLORS.length]}20` : 'transparent',
-                            color: selectedStrats.has(sid) ? STRAT_COLORS[i % STRAT_COLORS.length] : 'var(--text-muted)',
-                            border: `1px solid ${selectedStrats.has(sid) ? STRAT_COLORS[i % STRAT_COLORS.length] + '50' : 'var(--border)'}`,
-                            borderRadius: 3, cursor: 'pointer', transition: 'all 0.15s',
-                        }}>
-                            {cleanName(sid)}
-                        </button>
-                    ))}
-                </div>
-            )}
-
-            {/* Chart */}
-            <div style={{ padding: '0.5rem', height: embedded ? 350 : 420 }}>
-                {loading ? (
+            <div style={{ padding: '0.5rem', height: chartHeight, minWidth: 0 }}>
+                {loading && chartData.length === 0 ? (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--text-muted)' }}>
                         <Mono color="var(--accent)">Loading MTM data...</Mono>
                     </div>
@@ -247,14 +259,22 @@ export default function MTMChart({
                         <Mono color="var(--text-muted)">No MTM data for {date}. PnL snapshots generate during market hours.</Mono>
                     </div>
                 ) : (
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height={chartHeight - 16}>
                         <ComposedChart data={filteredChartData} margin={{ top: 5, right: 50, left: 10, bottom: 5 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(51,65,85,0.4)" />
-                            <XAxis dataKey="time" tick={{ fill: '#94a3b8', fontSize: 10 }} interval="preserveStartEnd" />
+                            <XAxis
+                                dataKey="ts"
+                                type="number"
+                                scale="time"
+                                domain={['dataMin', 'dataMax']}
+                                tick={{ fill: '#94a3b8', fontSize: 10 }}
+                                tickFormatter={formatIstHm}
+                                minTickGap={28}
+                            />
                             <YAxis
                                 yAxisId="mtm"
                                 tick={{ fill: '#22d3ee', fontSize: 10 }}
-                                tickFormatter={v => `₹${v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}`}
+                                tickFormatter={v => `₹${Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}`}
                                 label={{ value: 'MTM (₹)', angle: -90, position: 'insideLeft', fill: '#22d3ee', fontSize: 11 }}
                             />
                             <YAxis
@@ -268,26 +288,25 @@ export default function MTMChart({
                             <Tooltip content={<CustomTooltip />} />
                             <ReferenceLine yAxisId="mtm" y={0} stroke="rgba(255,255,255,0.2)" strokeDasharray="3 3" />
 
-                            {/* Total or selected strategy MTM area */}
                             <Area
                                 yAxisId="mtm"
                                 type="monotone"
-                                dataKey={strategyFilter ? `strat_${strategyFilter}` : ((lockedIds || indexFilter !== INDEX_FILTERS.ALL) ? 'filtered_total_mtm' : 'total_mtm')}
+                                dataKey={mainKey}
                                 stroke="#22d3ee" fill="rgba(34,211,238,0.08)"
-                                strokeWidth={2} name={strategyFilter ? `${cleanName(strategyFilter)} MTM` : (lockedIds ? 'Portfolio MTM' : 'Total MTM')} dot={false}
+                                strokeWidth={2} name={mainName} dot={false}
+                                isAnimationActive={false}
                             />
 
-                            {/* Per-strategy lines */}
-                            {visibleStrategies.filter(s => selectedStrats.has(s)).map((sid, i) => (
+                            {overlayAlgos.map((sid, i) => (
                                 <Line
                                     key={sid} yAxisId="mtm" type="monotone"
                                     dataKey={`strat_${sid}`} stroke={STRAT_COLORS[i % STRAT_COLORS.length]}
                                     strokeWidth={1.5} name={cleanName(sid)} dot={false}
                                     strokeDasharray="4 2"
+                                    isAnimationActive={false}
                                 />
                             ))}
 
-                            {/* Underlying spot prices */}
                             {visibleUnderlyingKeys.map((scrip, i) => (
                                 <Line
                                     key={`spot_${scrip}`}
@@ -295,6 +314,7 @@ export default function MTMChart({
                                     stroke={i === 0 ? '#fbbf24' : '#fb923c'}
                                     strokeWidth={2} name={underlyingNames[scrip] || `Spot ${scrip}`}
                                     dot={false}
+                                    isAnimationActive={false}
                                 />
                             ))}
                         </ComposedChart>

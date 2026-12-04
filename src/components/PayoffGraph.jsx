@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
     ResponsiveContainer, ComposedChart, Line, Area, XAxis, YAxis,
     CartesianGrid, Tooltip, ReferenceLine,
@@ -13,6 +13,7 @@ import {
     strategyMatchesIndex,
 } from '../lib/indexFilter';
 import { API } from '../config/deskApi';
+import AlgoSeriesPicker from './AlgoSeriesPicker';
 
 import { getStrategyDisplayName as cleanName } from '../lib/strategyDisplayNames';
 
@@ -22,6 +23,20 @@ const Mono = ({ children, color, size = '0.85rem' }) => (
 
 const LEG_COLORS = ['#22d3ee', '#34d399', '#f87171', '#fbbf24', '#a78bfa', '#fb923c', '#e879f9', '#6ee7b7'];
 
+function nearestPrice(points, target) {
+    if (!points.length || !Number.isFinite(target)) return null;
+    let best = points[0].price;
+    let bestDist = Math.abs(best - target);
+    for (const point of points) {
+        const dist = Math.abs(point.price - target);
+        if (dist < bestDist) {
+            best = point.price;
+            bestDist = dist;
+        }
+    }
+    return best;
+}
+
 export default function PayoffGraph({
     embedded = false,
     strategyFilter = null,
@@ -29,14 +44,21 @@ export default function PayoffGraph({
     const [positions, setPositions] = useState([]);
     const [spotPrice, setSpotPrice] = useState(0);
     const [loading, setLoading] = useState(true);
-    const [selectedStrats, setSelectedStrats] = useState(new Set());
+    const [selectedAlgos, setSelectedAlgos] = useState(() => new Set());
     const [indexFilter, setIndexFilter] = useState(INDEX_FILTERS.ALL);
     const [strategyUnderlyingById, setStrategyUnderlyingById] = useState({});
+    const requestRef = useRef(0);
+    const chartHeight = embedded ? 350 : 420;
 
     const loadData = useCallback(() => {
+        const requestId = ++requestRef.current;
         fetch(`${API}/payoff-data`)
-            .then(r => r.json())
-            .then(d => {
+            .then((r) => {
+                if (!r.ok) throw new Error('payoff-data');
+                return r.json();
+            })
+            .then((d) => {
+                if (requestId !== requestRef.current) return;
                 const allPos = d.positions || [];
                 const posByStrategy = strategyFilter
                     ? allPos.filter(p => p.strategy_id === strategyFilter)
@@ -52,9 +74,11 @@ export default function PayoffGraph({
                         ? prices[String(SENSEX_SCRIP)]
                         : prices[Object.keys(prices)[0]];
                 setSpotPrice(Number(pick || 0));
-                setLoading(false);
             })
-            .catch(() => setLoading(false));
+            .catch(() => {})
+            .finally(() => {
+                if (requestId === requestRef.current) setLoading(false);
+            });
     }, [strategyFilter, indexFilter, strategyUnderlyingById]);
 
     useEffect(() => { loadData(); }, [loadData]);
@@ -73,46 +97,38 @@ export default function PayoffGraph({
         }
     }, [strategyFilter, strategyUnderlyingById]);
 
-    useEffect(() => {
-        const strats = new Set(positions.map(p => p.strategy_id));
-        if (strategyFilter) {
-            setSelectedStrats(new Set([strategyFilter]));
-        } else {
-            setSelectedStrats(strats);
-        }
-    }, [positions, strategyFilter]);
-
-    // Compute payoff data
     const { payoffData, strategies, breakevens } = useMemo(() => {
         if (!positions.length || !spotPrice) return { payoffData: [], strategies: [], breakevens: [] };
 
-        const range = 3000; // ±3000 from spot
+        const byStrategy = new Map();
+        for (const pos of positions) {
+            if (!pos.strike || !pos.option_type || !pos.strategy_id) continue;
+            const bucket = byStrategy.get(pos.strategy_id);
+            if (bucket) bucket.push(pos);
+            else byStrategy.set(pos.strategy_id, [pos]);
+        }
+        const stratArr = Array.from(byStrategy.keys());
+
+        const range = 3000;
         const steps = 200;
         const stepSize = (range * 2) / steps;
         const startPrice = spotPrice - range;
-
-        const stratSet = new Set(positions.map(p => p.strategy_id));
-        const stratArr = Array.from(stratSet);
 
         const points = [];
         for (let i = 0; i <= steps; i++) {
             const expPrice = startPrice + i * stepSize;
             const row = { price: Math.round(expPrice * 100) / 100, combined: 0 };
-
             for (const sid of stratArr) {
                 let stratPnl = 0;
-                const stratPositions = positions.filter(p => p.strategy_id === sid && p.strike && p.option_type);
-                for (const pos of stratPositions) {
+                for (const pos of byStrategy.get(sid)) {
                     const { strike, option_type, side, quantity, avg_price } = pos;
                     const intrinsic =
                         option_type === 'CE'
                             ? Math.max(0, expPrice - strike)
                             : Math.max(0, strike - expPrice);
-                    const pnl =
-                        side === 'SELL'
-                            ? (avg_price - intrinsic) * quantity
-                            : (intrinsic - avg_price) * quantity;
-                    stratPnl += pnl;
+                    stratPnl += side === 'SELL'
+                        ? (avg_price - intrinsic) * quantity
+                        : (intrinsic - avg_price) * quantity;
                 }
                 row[`strat_${sid}`] = Math.round(stratPnl);
                 row.combined += stratPnl;
@@ -121,26 +137,19 @@ export default function PayoffGraph({
             points.push(row);
         }
 
-        // Find breakeven points (where combined crosses 0)
         const bkevens = [];
         for (let i = 1; i < points.length; i++) {
             if ((points[i - 1].combined <= 0 && points[i].combined > 0) ||
                 (points[i - 1].combined >= 0 && points[i].combined < 0)) {
-                bkevens.push(Math.round(points[i].price));
+                bkevens.push(points[i].price);
             }
         }
 
         return { payoffData: points, strategies: stratArr, breakevens: bkevens };
     }, [positions, spotPrice]);
 
-    const toggleStrat = (sid) => {
-        setSelectedStrats(prev => {
-            const next = new Set(prev);
-            if (next.has(sid)) next.delete(sid);
-            else next.add(sid);
-            return next;
-        });
-    };
+    const spotX = useMemo(() => nearestPrice(payoffData, spotPrice), [payoffData, spotPrice]);
+    const overlayAlgos = strategyFilter ? [] : strategies.filter((sid) => selectedAlgos.has(sid));
 
     const CustomTooltip = ({ active, payload, label }) => {
         if (!active || !payload?.length) return null;
@@ -164,13 +173,12 @@ export default function PayoffGraph({
         );
     };
 
-    // Summary stats
     const maxProfit = payoffData.length ? Math.max(...payoffData.map(p => p.combined)) : 0;
     const maxLoss = payoffData.length ? Math.min(...payoffData.map(p => p.combined)) : 0;
+    const waitingForSpot = !loading && positions.length > 0 && !(spotPrice > 0);
 
     return (
         <div style={{ background: embedded ? 'transparent' : 'var(--bg-card)', border: embedded ? 'none' : '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
-            {/* Header */}
             <div style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
                 padding: '0.5rem 0.75rem', background: 'rgba(0,0,0,0.3)',
@@ -180,6 +188,14 @@ export default function PayoffGraph({
                     ◉ PAYOFF AT EXPIRY
                 </span>
                 <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center' }}>
+                    {!strategyFilter && (
+                        <AlgoSeriesPicker
+                            strategies={strategies}
+                            selected={selectedAlgos}
+                            onChange={setSelectedAlgos}
+                            labelFor={cleanName}
+                        />
+                    )}
                     {strategyFilter ? (
                         <Mono color="var(--text-muted)" size="0.7rem">
                             Underlying: {indexFilterDisplayName(indexFilter)}
@@ -200,13 +216,12 @@ export default function PayoffGraph({
                     )}
                     {breakevens.length > 0 && (
                         <Mono color="var(--text-muted)" size="0.7rem">
-                            BE: {breakevens.join(' / ')}
+                            BE: {breakevens.map((be) => Math.round(be)).join(' / ')}
                         </Mono>
                     )}
                 </div>
             </div>
 
-            {/* KPI strip */}
             {payoffData.length > 0 && (
                 <div style={{ display: 'flex', gap: '0.75rem', padding: '0.4rem 0.75rem', borderBottom: '1px solid rgba(51,65,85,0.3)' }}>
                     <div>
@@ -223,31 +238,13 @@ export default function PayoffGraph({
                     </div>
                     <div>
                         <div style={{ fontSize: '0.55rem', color: 'var(--text-muted)', letterSpacing: '0.06em' }}>BREAKEVEN</div>
-                        <Mono color="var(--warning)" size="0.85rem">{breakevens.length > 0 ? breakevens.join(' / ') : '—'}</Mono>
+                        <Mono color="var(--warning)" size="0.85rem">{breakevens.length > 0 ? breakevens.map((be) => Math.round(be)).join(' / ') : '—'}</Mono>
                     </div>
                 </div>
             )}
 
-            {/* Strategy filter */}
-            {!strategyFilter && strategies.length > 1 && (
-                <div style={{ padding: '0.4rem 0.75rem', display: 'flex', gap: '0.3rem', flexWrap: 'wrap', borderBottom: '1px solid rgba(51,65,85,0.3)' }}>
-                    {strategies.map((sid, i) => (
-                        <button key={sid} onClick={() => toggleStrat(sid)} style={{
-                            padding: '0.15rem 0.5rem', fontSize: '0.65rem', fontWeight: 600,
-                            background: selectedStrats.has(sid) ? `${LEG_COLORS[i % LEG_COLORS.length]}20` : 'transparent',
-                            color: selectedStrats.has(sid) ? LEG_COLORS[i % LEG_COLORS.length] : 'var(--text-muted)',
-                            border: `1px solid ${selectedStrats.has(sid) ? LEG_COLORS[i % LEG_COLORS.length] + '50' : 'var(--border)'}`,
-                            borderRadius: 3, cursor: 'pointer',
-                        }}>
-                            {cleanName(sid)}
-                        </button>
-                    ))}
-                </div>
-            )}
-
-            {/* Chart */}
-            <div style={{ padding: '0.5rem', height: embedded ? 350 : 420 }}>
-                {loading ? (
+            <div style={{ padding: '0.5rem', height: chartHeight, minWidth: 0 }}>
+                {loading && positions.length === 0 ? (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
                         <Mono color="var(--accent)">Loading position data...</Mono>
                     </div>
@@ -255,8 +252,12 @@ export default function PayoffGraph({
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
                         <Mono color="var(--text-muted)">No open positions to compute payoff.</Mono>
                     </div>
+                ) : waitingForSpot ? (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                        <Mono color="var(--text-muted)">Waiting for spot</Mono>
+                    </div>
                 ) : (
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height={chartHeight - 16}>
                         <ComposedChart data={payoffData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="rgba(51,65,85,0.4)" />
                             <XAxis
@@ -266,39 +267,39 @@ export default function PayoffGraph({
                             />
                             <YAxis
                                 tick={{ fill: '#94a3b8', fontSize: 10 }}
-                                tickFormatter={v => `₹${v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}`}
+                                tickFormatter={v => `₹${Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : v}`}
                             />
                             <Tooltip content={<CustomTooltip />} />
                             <ReferenceLine y={0} stroke="rgba(255,255,255,0.3)" strokeWidth={1} />
-                            {spotPrice > 0 && (
+                            {spotX != null && (
                                 <ReferenceLine
-                                    x={Math.round(spotPrice)}
+                                    x={spotX}
                                     stroke="#fbbf24" strokeDasharray="4 4"
                                     label={{ value: 'SPOT', position: 'top', fill: '#fbbf24', fontSize: 10 }}
                                 />
                             )}
-                            {breakevens.map((be, i) => (
+                            {breakevens.map((be) => (
                                 <ReferenceLine
-                                    key={`be-${i}`} x={be}
+                                    key={`be-${be}`} x={be}
                                     stroke="rgba(255,255,255,0.4)" strokeDasharray="2 4"
-                                    label={{ value: `BE:${be}`, position: 'top', fill: '#94a3b8', fontSize: 9 }}
+                                    label={{ value: `BE:${Math.round(be)}`, position: 'top', fill: '#94a3b8', fontSize: 9 }}
                                 />
                             ))}
 
-                            {/* Combined payoff area */}
                             <Area
                                 type="monotone" dataKey="combined"
                                 stroke="#22d3ee" fill="rgba(34,211,238,0.06)"
                                 strokeWidth={2.5} name="Combined" dot={false}
+                                isAnimationActive={false}
                             />
 
-                            {/* Per-strategy lines */}
-                            {strategies.filter(s => selectedStrats.has(s)).map((sid, i) => (
+                            {overlayAlgos.map((sid, i) => (
                                 <Line
                                     key={sid} type="monotone" dataKey={`strat_${sid}`}
                                     stroke={LEG_COLORS[i % LEG_COLORS.length]}
                                     strokeWidth={1.5} name={cleanName(sid)} dot={false}
                                     strokeDasharray="4 2"
+                                    isAnimationActive={false}
                                 />
                             ))}
                         </ComposedChart>
