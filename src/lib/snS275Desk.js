@@ -15,7 +15,7 @@ const PEN_12_TIMES = [
   '14:30',
 ];
 
-export const PEN_12_EXIT = '15:23';
+export const PEN_12_EXIT = '15:17';
 
 function pen12Desk(prefix) {
   return Object.fromEntries(
@@ -32,6 +32,7 @@ export const SN_TR_PEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_TR_PEN1
 export const NF_TR_PEN_12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_TR_PEN_12_T${index + 1}`);
 export const SN_MSBPEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_MSBPEN12_T${index + 1}`);
 export const SN_MSBPEN12_TR_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_MSBPEN12_TR_T${index + 1}`);
+export const SN_MSBPEN12_TG_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_MSBPEN12_TG_T${index + 1}`);
 export const NF_MSBPEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_MSBPEN12_T${index + 1}`);
 export const NF_MSBPEN12_TR_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_MSBPEN12_TR_T${index + 1}`);
 export const NF_MSBPEN12_TG_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_MSBPEN12_TG_T${index + 1}`);
@@ -44,6 +45,7 @@ export const SN_TR_PEN12_DESK = pen12Desk('SN_TR_PEN12');
 export const NF_TR_PEN_12_DESK = pen12Desk('NF_TR_PEN_12');
 export const SN_MSBPEN12_DESK = pen12Desk('SN_MSBPEN12');
 export const SN_MSBPEN12_TR_DESK = pen12Desk('SN_MSBPEN12_TR');
+export const SN_MSBPEN12_TG_DESK = pen12Desk('SN_MSBPEN12_TG');
 export const NF_MSBPEN12_DESK = pen12Desk('NF_MSBPEN12');
 export const NF_MSBPEN12_TR_DESK = pen12Desk('NF_MSBPEN12_TR');
 export const NF_MSBPEN12_TG_DESK = pen12Desk('NF_MSBPEN12_TG');
