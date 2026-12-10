@@ -3,8 +3,9 @@ export function apiBrokerId(broker) {
   const id = String(broker || '').trim().toLowerCase();
   if (desk === 'kotak_sandbox' && id !== 'dhan_sandbox') return 'kotak_sandbox';
   if (id === 'dhan_sandbox' || id === 'kotak_sandbox' || id === 'mock') return id;
+  if (id === desk) return desk;
   if (desk === 'dhan_sandbox' || desk === 'mock') return desk;
-  return 'mock';
+  return desk || 'mock';
 }
 
 /**
@@ -21,7 +22,11 @@ export function getDeskBookConfig() {
     profile === 'mock'
       ? (def === 'kotak_sandbox' || def === 'dhan_sandbox' ? def : 'mock')
       : profile === 'broker'
-        ? (def === 'dhan_sandbox' ? 'dhan_sandbox' : 'kotak_sandbox')
+        ? (def === 'dhan_sandbox'
+          ? 'dhan_sandbox'
+          : def === 'kotak_sandbox' || def === 'mock' || !def
+            ? 'kotak_sandbox'
+            : def)
         : def === 'dhan_sandbox'
           ? 'dhan_sandbox'
           : 'mock';

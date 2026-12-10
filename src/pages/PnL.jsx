@@ -159,7 +159,7 @@ export default function PnL() {
 
   const squareOffLeg = useCallback(
     async (row) => {
-      if (brokerParam !== 'dhan_sandbox' && brokerParam !== 'kotak_sandbox') {
+      if (!brokerParam || brokerParam === 'mock') {
         setLegMsg('Square off is only available on the live desk.');
         return false;
       }
@@ -660,7 +660,7 @@ export default function PnL() {
             'inline-flex min-h-[2rem] items-center justify-center rounded-desk-sm px-3 py-1.5 text-[0.75rem] font-semibold tracking-wide transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--desk-bg,#0f1419)] disabled:cursor-not-allowed disabled:opacity-55 active:scale-[0.97]';
           return (
             <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
-              {brokerParam === 'dhan_sandbox' || brokerParam === 'kotak_sandbox' ? (
+              {brokerParam && brokerParam !== 'mock' ? (
                 <button
                   type="button"
                   disabled={!!legBusy}

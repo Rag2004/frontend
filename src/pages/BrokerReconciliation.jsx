@@ -259,7 +259,11 @@ export default function BrokerReconciliation() {
         <div>
           <h1 className="text-xl font-semibold text-desk-text">Broker Reconciliation</h1>
           <p className="mt-1 text-sm text-desk-muted">
-            Read-only comparison of the live desk book against Kotak positions.
+            {DESK_BOOK.broker === 'kotak_sandbox'
+              ? 'Read-only comparison of the live desk book against Kotak positions.'
+              : DESK_BOOK.broker === 'dhan_sandbox'
+                ? 'Read-only comparison of the live desk book against Dhan /v2/positions.'
+                : 'Read-only comparison of the live desk book against XTS positions.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
