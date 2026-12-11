@@ -85,6 +85,7 @@ export default function BrokerReconciliation() {
   const [dismissingId, setDismissingId] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [tradeLogBusy, setTradeLogBusy] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -155,6 +156,34 @@ export default function BrokerReconciliation() {
   }, [load, pendingAlert]);
 
   useApiPoll(load, POLL_MS, true, [load]);
+
+  const downloadTradeLog = useCallback(async () => {
+    setTradeLogBusy(true);
+    setError('');
+    try {
+      const r = await deskFetch(
+        `${API}/reports/xts/trade-log?broker=${encodeURIComponent(DESK_BOOK.broker)}`,
+      );
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(body?.detail || `Trade log download failed ${r.status}`);
+      }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      a.href = url;
+      a.download = `trade_log_${stamp}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(e?.message || 'Trade log download failed');
+    } finally {
+      setTradeLogBusy(false);
+    }
+  }, []);
 
   const rows = snapshot?.position_rows || [];
   const clientBookRows = snapshot?.client_book_positions || [];
@@ -444,8 +473,18 @@ export default function BrokerReconciliation() {
                 Full mapped-client book from the dealer session (for daily PDF / MTM archive). Not used for desk mismatch status.
               </p>
             </div>
-            <div className="font-mono text-xs text-desk-muted">
-              {fmtQty(snapshot?.client_book_position_count ?? clientBookRows.length)} open · MTM ₹{fmtINR(snapshot?.client_book_pnl?.total)}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="font-mono text-xs text-desk-muted">
+                {fmtQty(snapshot?.client_book_position_count ?? clientBookRows.length)} open · MTM ₹{fmtINR(snapshot?.client_book_pnl?.total)}
+              </div>
+              <button
+                type="button"
+                disabled={tradeLogBusy}
+                onClick={downloadTradeLog}
+                className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-3 py-1.5 text-sm text-desk-text transition-colors hover:bg-white/5 disabled:opacity-50"
+              >
+                {tradeLogBusy ? 'Preparing…' : 'Download trade log'}
+              </button>
             </div>
           </div>
           <DeskTable
