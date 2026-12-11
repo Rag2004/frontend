@@ -86,6 +86,9 @@ export default function BrokerReconciliation() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tradeLogBusy, setTradeLogBusy] = useState(false);
+  const [tradeLogDate, setTradeLogDate] = useState(
+    () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
+  );
 
   const load = useCallback(async () => {
     setError('');
@@ -161,9 +164,12 @@ export default function BrokerReconciliation() {
     setTradeLogBusy(true);
     setError('');
     try {
-      const r = await deskFetch(
-        `${API}/reports/xts/trade-log?broker=${encodeURIComponent(DESK_BOOK.broker)}`,
-      );
+      const day = tradeLogDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      const qs = new URLSearchParams({
+        broker: DESK_BOOK.broker,
+        date: day,
+      });
+      const r = await deskFetch(`${API}/reports/xts/trade-log?${qs.toString()}`);
       if (!r.ok) {
         const body = await r.json().catch(() => ({}));
         throw new Error(body?.detail || `Trade log download failed ${r.status}`);
@@ -171,9 +177,8 @@ export default function BrokerReconciliation() {
       const blob = await r.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const stamp = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
       a.href = url;
-      a.download = `trade_log_${stamp}.pdf`;
+      a.download = `trade_log_${day}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -183,7 +188,7 @@ export default function BrokerReconciliation() {
     } finally {
       setTradeLogBusy(false);
     }
-  }, []);
+  }, [tradeLogDate]);
 
   const rows = snapshot?.position_rows || [];
   const clientBookRows = snapshot?.client_book_positions || [];
@@ -477,9 +482,18 @@ export default function BrokerReconciliation() {
               <div className="font-mono text-xs text-desk-muted">
                 {fmtQty(snapshot?.client_book_position_count ?? clientBookRows.length)} open · MTM ₹{fmtINR(snapshot?.client_book_pnl?.total)}
               </div>
+              <label className="flex items-center gap-2 font-mono text-xs text-desk-muted">
+                <span>Day</span>
+                <input
+                  type="date"
+                  value={tradeLogDate}
+                  onChange={(e) => setTradeLogDate(e.target.value)}
+                  className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-2 py-1 text-sm text-desk-text"
+                />
+              </label>
               <button
                 type="button"
-                disabled={tradeLogBusy}
+                disabled={tradeLogBusy || !tradeLogDate}
                 onClick={downloadTradeLog}
                 className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-3 py-1.5 text-sm text-desk-text transition-colors hover:bg-white/5 disabled:opacity-50"
               >
