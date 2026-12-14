@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DeskTable } from '../components/DeskTable';
 import { useApiPoll } from '../hooks/useApiPoll';
@@ -6,7 +6,7 @@ import { getDeskBookConfig } from '../config/deskProfile';
 import { API, deskFetch } from '../config/deskApi';
 import { getStrategyDisplayName } from '../lib/strategyDisplayNames';
 
-const POLL_MS = 2_000;
+const POLL_MS = 1_000;
 const DESK_BOOK = getDeskBookConfig();
 
 function fmtINR(v) {
@@ -158,7 +158,16 @@ export default function BrokerReconciliation() {
     }
   }, [load, pendingAlert]);
 
-  useApiPoll(load, POLL_MS, true, [load]);
+  const [tabVisible, setTabVisible] = useState(
+    () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+  );
+  useEffect(() => {
+    const onVisibility = () => setTabVisible(document.visibilityState !== 'hidden');
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  useApiPoll(load, POLL_MS, tabVisible, [load]);
 
   const downloadTradeLog = useCallback(async () => {
     setTradeLogBusy(true);
