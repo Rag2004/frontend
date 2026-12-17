@@ -16,12 +16,17 @@ function formatTime(d) {
   }
 }
 
+function withCount(items, fallback) {
+  const text = items[0].message || fallback;
+  return items.length > 1 ? `${text} (+${items.length - 1} more)` : text;
+}
+
 /**
  * @param {object} props
  * @param {object | null} props.risk
  * @param {object | null} props.health
  * @param {object | null} props.connectivity
- * @param {object | null} props.alertMessages — alert module messages (RMS, position, PnL)
+ * @param {object | null} props.alertMessages — alert module messages (RMS, broker, position, PnL)
  * @param {Date | null} props.lastUpdated
  */
 export function GlobalAlertStrip({ risk, health, connectivity, alertMessages, lastUpdated }) {
@@ -75,7 +80,7 @@ export function GlobalAlertStrip({ risk, health, connectivity, alertMessages, la
     });
   }
 
-  const integ = health?.integrity_issue_count ?? (risk?.integrity?.issues?.length ?? 0);
+  const integ = health?.integrity_issue_count ?? risk?.integrity?.issues?.length ?? 0;
   if (typeof integ === 'number' && integ > 0) {
     lines.push({
       key: 'integrity',
@@ -86,15 +91,24 @@ export function GlobalAlertStrip({ risk, health, connectivity, alertMessages, la
   }
 
   const messages = Array.isArray(alertMessages) ? alertMessages : [];
-  const position = messages.find((item) => item.kind === 'position_mismatch');
+  const positions = messages.filter((item) => item.kind === 'position_mismatch');
+  const brokerItems = messages.filter((item) => item.kind === 'broker_reject');
   const pnl = messages.find((item) => item.kind === 'pnl_mismatch');
   const rmsItems = messages.filter((item) => item.kind === 'rms');
-  if (position) {
+  if (brokerItems.length > 0) {
+    lines.push({
+      key: 'broker-reject',
+      icon: AlertOctagon,
+      tone: 'danger',
+      text: `Broker rejected: ${withCount(brokerItems, 'order')}`,
+    });
+  }
+  if (positions.length > 0) {
     lines.push({
       key: 'position-mismatch',
       icon: AlertOctagon,
       tone: 'danger',
-      text: position.message || 'Position mismatch',
+      text: `Position mismatch: ${withCount(positions, 'open')}`,
     });
   }
   if (pnl) {

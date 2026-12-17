@@ -9,6 +9,7 @@ const SOUND_FILE = {
   target: 'target.mp3',
   sl: 'sl.mp3',
   rms: 'broker-rms.mp3',
+  broker_reject: 'broker-rms.mp3',
   position_mismatch: 'broker-rms.mp3',
   pnl_mismatch: 'broker-rms.mp3',
 };
@@ -17,6 +18,18 @@ function soundSrc(kind) {
   const file = SOUND_FILE[kind];
   if (!file) return '';
   return `${DESK_ROOT}/sounds/${file}`;
+}
+
+function formatTime(ts) {
+  const at = new Date(ts || '');
+  if (Number.isNaN(at.getTime())) return '';
+  return at.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
 }
 
 function playFile(audioRef, src) {
@@ -38,7 +51,7 @@ function playFile(audioRef, src) {
 }
 
 /**
- * Message rows are only RMS, position mismatch, and PnL mismatch.
+ * Message rows are only RMS, broker rejection, position mismatch, and PnL mismatch.
  * Entry, exit, target, and stop-loss play a sound and do not appear here.
  *
  * @param {{ alertMessages: any[], soundEvent: any, onDismiss?: (ids: string[]) => void }} props
@@ -61,6 +74,7 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
   const notifications = (alertMessages || []).filter((item) => item && item.silent === false);
   const total = notifications.length;
   const rmsCount = notifications.filter((item) => item.kind === 'rms').length;
+  const brokerCount = notifications.filter((item) => item.kind === 'broker_reject').length;
   const positionCount = notifications.filter((item) => item.kind === 'position_mismatch').length;
   const pnlCount = notifications.filter((item) => item.kind === 'pnl_mismatch').length;
 
@@ -79,7 +93,6 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
   const hasAny = total > 0;
 
   const handleToggle = () => {
-    if (!hasAny) return;
     setOpen((value) => !value);
     setHasNew(false);
   };
@@ -108,7 +121,7 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
         type="button"
         onClick={handleToggle}
         className={`inline-flex items-center rounded-full border border-desk-border px-2 py-1 text-[0.75rem] text-desk-muted hover:bg-white/5 ${
-          !hasAny ? 'opacity-60 cursor-default' : ''
+          !hasAny ? 'opacity-60' : ''
         }`}
         aria-label="Desk notifications"
         aria-haspopup="true"
@@ -126,7 +139,7 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
           </span>
         )}
       </button>
-      {open && hasAny && (
+      {open && (
         <div className="absolute right-0 z-20 mt-1 w-96 max-w-[90vw] rounded-desk-md border border-desk-border bg-[rgba(15,23,42,0.98)] p-2 shadow-xl">
           <div className="mb-1 flex items-center justify-between gap-2 text-[0.7rem] text-desk-muted">
             <span>Recent desk alerts</span>
@@ -144,17 +157,21 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
                 )}
                 <span>{soundOn ? 'Sound on' : 'Sound off'}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => dismissIds(notifications.map((item) => item.id))}
-                className="rounded border border-desk-border px-1.5 py-0.5 hover:bg-white/5"
-              >
-                Dismiss all
-              </button>
+              {hasAny && (
+                <button
+                  type="button"
+                  onClick={() => dismissIds(notifications.map((item) => item.id))}
+                  className="rounded border border-desk-border px-1.5 py-0.5 hover:bg-white/5"
+                >
+                  Dismiss all
+                </button>
+              )}
             </div>
           </div>
           <div className="mb-1 text-[0.65rem] text-desk-muted">
-            RMS {rmsCount} · Pos {positionCount} · PnL {pnlCount}
+            {hasAny
+              ? `RMS ${rmsCount} · Broker ${brokerCount} · Pos ${positionCount} · PnL ${pnlCount}`
+              : 'No alerts right now.'}
           </div>
           <div className="max-h-72 space-y-1 overflow-auto pr-1 text-[0.75rem]">
             {notifications.map((item) => (
@@ -170,8 +187,13 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-semibold">{item.title}</span>
+                    <span className="shrink-0 font-mono text-[0.65rem] text-desk-muted tabular-nums">
+                      {formatTime(item.ts)}
+                    </span>
                   </div>
-                  <div className="mt-0.5 break-words text-[0.72rem] text-slate-100">{item.message}</div>
+                  <div className="mt-0.5 break-words text-[0.72rem] text-slate-100">
+                    {item.message}
+                  </div>
                   <button
                     type="button"
                     onClick={() => dismissIds([item.id])}
