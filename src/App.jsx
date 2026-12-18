@@ -10,7 +10,6 @@ import Portfolio from './pages/Portfolio';
 import Signals from './pages/Signals';
 import BrokerReconciliation from './pages/BrokerReconciliation';
 import DhanAccount from './pages/DhanAccount';
-import KotakAccount from './pages/KotakAccount';
 import Login from './pages/Login';
 import SetupUnlock from './pages/SetupUnlock';
 import { isBrokerReconciliationDesk } from './config/deskProfile';
@@ -107,12 +106,6 @@ function AppShell() {
               <KeyRound size={16} strokeWidth={2} />
             </span>
             Dhan
-          </NavLink>
-          <NavLink to="/kotak" className={({ isActive }) => (isActive ? 'active' : '')}>
-            <span className="nav-icon" aria-hidden="true">
-              <KeyRound size={16} strokeWidth={2} />
-            </span>
-            Kotak
           </NavLink>
           <NavLink to="/signals" className={({ isActive }) => (isActive ? 'active' : '')}>
             <span className="nav-icon" aria-hidden="true">
@@ -262,7 +255,7 @@ function AppShell() {
               <Route path="/settings" element={<Navigate to="/setup" replace />} />
               <Route path="/risk" element={<Navigate to="/setup" replace />} />
               <Route path="/dhan" element={<DhanAccount />} />
-              <Route path="/kotak" element={<KotakAccount />} />
+              <Route path="/kotak" element={<Navigate to="/dhan" replace />} />
               <Route path="/orders" element={<Orders />} />
               <Route path="/pnl" element={<PnL />} />
               <Route path="/broker-reconciliation" element={showBrokerReconciliation ? <BrokerReconciliation /> : <Navigate to="/pnl" replace />} />

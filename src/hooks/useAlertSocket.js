@@ -14,7 +14,8 @@ export function alertsUrl() {
 
 /**
  * One socket for the alert module. Silent events are sound only.
- * Message alerts are RMS, position mismatch, and PnL mismatch.
+ * Message alerts are RMS, broker rejection, position mismatch, and PnL mismatch.
+ * A cleared event removes the messages of a mismatch that has closed.
  */
 export function useAlertSocket() {
   const [messages, setMessages] = useState([]);
@@ -29,6 +30,11 @@ export function useAlertSocket() {
     const ingest = (event, play) => {
       if (!event || !event.id || seenRef.current.has(event.id)) return;
       seenRef.current.add(event.id);
+      if (event.kind === 'cleared') {
+        const gone = new Set(event.clears || []);
+        setMessages((prev) => prev.filter((item) => !gone.has(item.id)));
+        return;
+      }
       if (play) {
         setSoundEvent({ id: event.id, kind: event.kind, at: Date.now() });
       }
