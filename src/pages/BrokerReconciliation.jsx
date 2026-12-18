@@ -202,10 +202,83 @@ export default function BrokerReconciliation() {
   const rows = snapshot?.position_rows || [];
   const clientBookRows = snapshot?.client_book_positions || [];
   const internalRows = snapshot?.internal_qty_mismatches || [];
-  const status = snapshot?.status || (loading ? 'LOADING' : 'UNKNOWN');
+  const snapshotStatus = snapshot?.status || (loading ? 'LOADING' : 'UNKNOWN');
   const positionIssueCount = snapshot?.mismatch_count ?? rows.filter((row) => !row.qty_match).length;
   const todayFillIssueCount = internalRows.length;
   const isXtsDesk = snapshot?.recon_scope === 'desk' || DESK_BOOK.broker === 'symphony_d';
+  const comparisonRows = useMemo(() => {
+    if (!isXtsDesk) return [];
+    const bySec = new Map();
+    const ensure = (sec) => {
+      if (!bySec.has(sec)) {
+        bySec.set(sec, {
+          security_id: sec,
+          desk_net_qty: 0,
+          broker_net_qty: 0,
+          strategies: new Set(),
+          contract_label: '',
+          exchange_segment: '',
+          product_type: '',
+          broker_unrealized: 0,
+        });
+      }
+      return bySec.get(sec);
+    };
+    for (const pos of snapshot?.desk_positions || []) {
+      const sec = String(pos?.security_id || '');
+      if (!sec) continue;
+      const row = ensure(sec);
+      const qty = Math.abs(Number(pos.quantity) || 0);
+      const side = String(pos.side || '').toUpperCase();
+      row.desk_net_qty += (side === 'SELL' || side === 'SHORT') ? -qty : qty;
+      if (pos.strategy_id) row.strategies.add(String(pos.strategy_id));
+      row.contract_label = row.contract_label || pos.contract_label || pos.trading_symbol || pos.symbol || '';
+    }
+    for (const pos of clientBookRows) {
+      const sec = String(pos?.security_id || '');
+      if (!sec) continue;
+      const row = ensure(sec);
+      row.broker_net_qty += Number(pos.net_qty) || 0;
+      row.broker_unrealized += Number(pos.unrealized_profit) || 0;
+      row.contract_label = pos.contract_label || pos.trading_symbol || row.contract_label;
+      row.exchange_segment = pos.exchange_segment || row.exchange_segment;
+      row.product_type = pos.product_type || row.product_type;
+    }
+    return [...bySec.values()]
+      .filter((row) => row.desk_net_qty !== 0 || row.broker_net_qty !== 0)
+      .map((row) => {
+        const labels = [...row.strategies].map(cleanStrategyName);
+        const qtyMatch = row.desk_net_qty === row.broker_net_qty;
+        let issue = 'Matched';
+        if (!qtyMatch) {
+          if (row.desk_net_qty && !row.broker_net_qty) issue = 'Desk only';
+          else if (!row.desk_net_qty && row.broker_net_qty) issue = 'Broker only';
+          else issue = 'Quantity differs';
+        }
+        return {
+          ...row,
+          strategy_labels: labels,
+          strategy_label: labels.join(', '),
+          qty_match: qtyMatch,
+          issue,
+        };
+      });
+  }, [isXtsDesk, snapshot, clientBookRows]);
+  const strategyCount = useMemo(() => {
+    const ids = new Set();
+    for (const pos of snapshot?.desk_positions || []) {
+      if (pos?.strategy_id) ids.add(String(pos.strategy_id));
+    }
+    return ids.size;
+  }, [snapshot]);
+  const tableRows = isXtsDesk ? comparisonRows : rows;
+  const tableIssueCount = isXtsDesk
+    ? comparisonRows.filter((row) => !row.qty_match).length
+    : positionIssueCount;
+  const bookIssueCount = isXtsDesk ? tableIssueCount : positionIssueCount;
+  const status = isXtsDesk
+    ? (loading && stateAlerts.length === 0 && !snapshot ? 'LOADING' : (bookIssueCount || stateAlerts.length ? 'MISMATCH' : (snapshotStatus === 'BROKER_UNAVAILABLE' ? snapshotStatus : 'OK')))
+    : snapshotStatus;
 
   const positionColumns = useMemo(() => [
     {
@@ -292,6 +365,13 @@ export default function BrokerReconciliation() {
     },
   ], []);
 
+  const displayColumns = useMemo(
+    () => (isXtsDesk
+      ? positionColumns.filter((col) => col.accessorKey !== 'broker_entry_at' && col.accessorKey !== 'broker_exit_at')
+      : positionColumns),
+    [isXtsDesk, positionColumns],
+  );
+
   const internalColumns = useMemo(() => [
     {
       accessorKey: 'strategy_label',
@@ -332,7 +412,7 @@ export default function BrokerReconciliation() {
               ? 'Read-only comparison of the live desk book against Kotak positions.'
               : DESK_BOOK.broker === 'dhan_sandbox'
                 ? 'Read-only comparison of the live desk book against Dhan /v2/positions.'
-                : 'Desk recon matches XTS AppOrderIDs from this desk. The full client day book is listed separately for archive / MTM.'}
+                : 'Read-only comparison of the desk book against the dealer day book.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -340,6 +420,8 @@ export default function BrokerReconciliation() {
             {status}
           </span>
           <span className="font-mono text-xs text-desk-muted">Checked {fmtTime(snapshot?.checked_at)} IST</span>
+          <Link className="text-sm text-desk-accent hover:underline" to="/orders">Open Orders</Link>
+          <Link className="text-sm text-desk-accent hover:underline" to="/pnl">Open PnL</Link>
           <button
             type="button"
             onClick={load}
@@ -354,18 +436,23 @@ export default function BrokerReconciliation() {
         <div className="rounded-desk-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-200">{error}</div>
       ) : null}
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
         <SummaryCard
           label="Current Positions"
-          value={fmtQty(snapshot?.desk_position_count)}
+          value={fmtQty(isXtsDesk ? tableRows.length : snapshot?.desk_position_count)}
           hint="Open desk legs in the broker book"
-          tone={positionIssueCount ? 'text-red-300' : 'text-emerald-300'}
+          tone={bookIssueCount ? 'text-red-300' : 'text-emerald-300'}
         />
         <SummaryCard
           label="Position Issues"
-          value={fmtQty(positionIssueCount)}
+          value={fmtQty(bookIssueCount)}
           hint="Current desk vs broker differences"
-          tone={positionIssueCount ? 'text-red-300' : 'text-emerald-300'}
+          tone={bookIssueCount ? 'text-red-300' : 'text-emerald-300'}
+        />
+        <SummaryCard
+          label="Strategies"
+          value={fmtQty(strategyCount)}
+          hint="Strategies on the desk book"
         />
         <SummaryCard
           label="Today Fill Issues"
@@ -374,9 +461,9 @@ export default function BrokerReconciliation() {
           tone={todayFillIssueCount ? 'text-red-300' : 'text-emerald-300'}
         />
         <SummaryCard
-          label={isXtsDesk ? 'Desk-scoped Broker PnL' : 'Broker PnL'}
+          label="Broker PnL"
           value={`₹${fmtINR(snapshot?.broker_pnl?.total)}`}
-          hint={`R ₹${fmtINR(snapshot?.broker_pnl?.realized)} / U ₹${fmtINR(snapshot?.broker_pnl?.unrealized)}${isXtsDesk ? ' · desk contracts only' : ' (live tick mark)'}`}
+          hint={`R ₹${fmtINR(snapshot?.broker_pnl?.realized)} / U ₹${fmtINR(snapshot?.broker_pnl?.unrealized)}${isXtsDesk ? '' : ' (live tick mark)'}`}
         />
       </div>
 
@@ -457,117 +544,45 @@ export default function BrokerReconciliation() {
       </section>
 
       <section className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-2">
           <h2 className="font-mono text-sm uppercase tracking-wider text-desk-muted">
-            {isXtsDesk ? 'Desk Order-ID Reconciliation' : 'Current Position Reconciliation'}
+            Current Position Reconciliation
           </h2>
-          <div className="flex gap-2 text-xs">
-            <Link className="text-desk-accent hover:underline" to="/orders">Open Orders</Link>
-            <Link className="text-desk-accent hover:underline" to="/pnl">Open PnL</Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {isXtsDesk ? (
+              <>
+                <label className="flex items-center gap-2 font-mono text-xs text-desk-muted">
+                  <span>Day</span>
+                  <input
+                    type="date"
+                    value={tradeLogDate}
+                    onChange={(e) => setTradeLogDate(e.target.value)}
+                    className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-2 py-1 text-sm text-desk-text"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={tradeLogBusy || !tradeLogDate}
+                  onClick={downloadTradeLog}
+                  className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-3 py-1.5 text-sm text-desk-text transition-colors hover:bg-white/5 disabled:opacity-50"
+                >
+                  {tradeLogBusy ? 'Preparing…' : 'Download trade log'}
+                </button>
+              </>
+            ) : null}
+            <Link className="text-xs text-desk-accent hover:underline" to="/orders">Open Orders</Link>
+            <Link className="text-xs text-desk-accent hover:underline" to="/pnl">Open PnL</Link>
           </div>
         </div>
         <DeskTable
-          data={rows}
-          columns={positionColumns}
+          data={tableRows}
+          columns={displayColumns}
           getRowId={(row) => row.security_id}
           emptyTitle={loading ? 'Loading broker positions...' : 'No desk-scoped positions'}
-          emptyHint={isXtsDesk
-            ? 'No open desk AppOrderID nets. Other client-book legs are below, not desk mismatches.'
-            : 'Current desk and broker books are flat.'}
+          emptyHint="Current desk and broker books are flat."
           getRowClassName={(row) => row.qty_match ? '' : 'bg-red-500/5'}
         />
       </section>
-
-      {isXtsDesk ? (
-        <section className="space-y-2">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="font-mono text-sm uppercase tracking-wider text-desk-muted">XTS Client Day Book</h2>
-              <p className="mt-1 text-xs text-desk-muted">
-                Full mapped-client book from the dealer session (for daily PDF / MTM archive). Not used for desk mismatch status.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="font-mono text-xs text-desk-muted">
-                {fmtQty(snapshot?.client_book_position_count ?? clientBookRows.length)} open · MTM ₹{fmtINR(snapshot?.client_book_pnl?.total)}
-              </div>
-              <label className="flex items-center gap-2 font-mono text-xs text-desk-muted">
-                <span>Day</span>
-                <input
-                  type="date"
-                  value={tradeLogDate}
-                  onChange={(e) => setTradeLogDate(e.target.value)}
-                  className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-2 py-1 text-sm text-desk-text"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={tradeLogBusy || !tradeLogDate}
-                onClick={downloadTradeLog}
-                className="rounded-desk-sm border border-desk-border bg-desk-panel/80 px-3 py-1.5 text-sm text-desk-text transition-colors hover:bg-white/5 disabled:opacity-50"
-              >
-                {tradeLogBusy ? 'Preparing…' : 'Download trade log'}
-              </button>
-            </div>
-          </div>
-          <DeskTable
-            data={clientBookRows}
-            columns={[
-              {
-                accessorKey: 'contract_label',
-                header: 'Contract',
-                cell: ({ row }) => (
-                  <div>
-                    <div className="font-mono text-xs text-desk-text">
-                      {row.original.contract_label || row.original.trading_symbol || row.original.security_id || '—'}
-                    </div>
-                    <div className="font-mono text-[0.65rem] text-desk-muted">
-                      {row.original.exchange_segment || row.original.product_type || 'Client book'}
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                accessorKey: 'net_qty',
-                header: 'Qty',
-                cell: ({ getValue }) => fmtPositionQty(getValue()),
-                meta: { numeric: true },
-              },
-              {
-                accessorKey: 'broker_entry_at',
-                header: 'Entry',
-                cell: ({ getValue }) => <span className="font-mono text-xs tabular-nums">{fmtTime(getValue())}</span>,
-              },
-              {
-                accessorKey: 'broker_exit_at',
-                header: 'Exit',
-                cell: ({ getValue }) => <span className="font-mono text-xs tabular-nums">{fmtTime(getValue())}</span>,
-              },
-              {
-                accessorKey: 'realized_profit',
-                header: 'Realized',
-                cell: ({ getValue }) => `₹${fmtINR(getValue())}`,
-                meta: { numeric: true },
-              },
-              {
-                accessorKey: 'unrealized_profit',
-                header: 'MTM',
-                cell: ({ getValue }) => `₹${fmtINR(getValue())}`,
-                meta: { numeric: true },
-              },
-              {
-                accessorKey: 'total_profit',
-                header: 'Total',
-                cell: ({ getValue }) => `₹${fmtINR(getValue())}`,
-                meta: { numeric: true },
-              },
-            ]}
-            getRowId={(row) => `client-${row.security_id}`}
-            emptyTitle="Client day book is flat"
-            emptyHint="No open legs on the mapped XTS client right now."
-          />
-        </section>
-      ) : null}
 
       <section className="space-y-2">
         <h2 className="font-mono text-sm uppercase tracking-wider text-desk-muted">Today's Fill Consistency</h2>
