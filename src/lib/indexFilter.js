@@ -9,7 +9,7 @@ export const INDEX_FILTERS = {
 
 function inferUnderlyingFromStrategyId(strategyId) {
   const sid = String(strategyId || '').toUpperCase();
-  if (sid.startsWith('NF_')) return NIFTY_SCRIP;
+  if (sid.startsWith('NF_') || sid.startsWith('N_')) return NIFTY_SCRIP;
   if (sid.startsWith('SN_')) return SENSEX_SCRIP;
   return null;
 }
