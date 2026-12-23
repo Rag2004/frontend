@@ -27,6 +27,7 @@ export const STRATEGY_METADATA = {
   N_3: { entry: '09:20', exit: '15:17' },
   N_6: { entry: '10:20', exit: '15:17' },
   N_12: { entry: '14:59', exit: '15:17' },
+  NF_FHR: { entry: '10:16', exit: '15:26' },
   ...SN_PEN_12_DESK,
   ...NF_PEN_12_DESK,
   ...NF_PEN_12_DIR_DESK,
