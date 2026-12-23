@@ -967,7 +967,10 @@ export default function SetupAndRisk() {
                     <td style={tdStyle}>
                       <span style={{ color: d.decision === 'APPROVED' ? 'var(--positive)' : 'var(--negative)' }}>{d.decision}</span>
                     </td>
-                    <td style={tdStyle}><Mono size="0.75rem">{d.reason_code || '—'}</Mono></td>
+                    <td style={tdStyle}>
+                      {d.reason_text && <div style={{ fontSize: '0.75rem' }}>{d.reason_text}</div>}
+                      <Mono size={d.reason_text ? '0.65rem' : '0.75rem'}>{d.reason_code || '—'}</Mono>
+                    </td>
                   </tr>
                 ))}
               </tbody>

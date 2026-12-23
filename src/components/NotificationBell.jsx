@@ -186,12 +186,12 @@ export function NotificationBell({ alertMessages, soundEvent, onDismiss }) {
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold">{item.title}</span>
+                    <span className="min-w-0 break-words font-semibold">{item.title}</span>
                     <span className="shrink-0 font-mono text-[0.65rem] text-desk-muted tabular-nums">
                       {formatTime(item.ts)}
                     </span>
                   </div>
-                  <div className="mt-0.5 break-words text-[0.72rem] text-slate-100">
+                  <div className="mt-0.5 whitespace-pre-line break-words text-[0.72rem] text-slate-100">
                     {item.message}
                   </div>
                   <button

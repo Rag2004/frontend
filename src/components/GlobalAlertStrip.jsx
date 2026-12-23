@@ -16,6 +16,14 @@ function formatTime(d) {
   }
 }
 
+/** One line for the strip: what was blocked and which order. The bell has the full text. */
+function rmsText(items) {
+  const { title, message } = items[0];
+  const order = String(message || '').split('\n')[0];
+  const text = [title, order].filter(Boolean).join(' · ') || 'RMS rejected an order';
+  return items.length > 1 ? `${text} (+${items.length - 1} more)` : text;
+}
+
 function withCount(items, fallback) {
   const text = items[0].message || fallback;
   return items.length > 1 ? `${text} (+${items.length - 1} more)` : text;
@@ -124,7 +132,7 @@ export function GlobalAlertStrip({ risk, health, connectivity, alertMessages, la
       key: 'rms',
       icon: AlertTriangle,
       tone: 'warning',
-      text: rmsItems[0].message || `RMS rejected ${rmsItems.length}`,
+      text: rmsText(rmsItems),
     });
   }
 
