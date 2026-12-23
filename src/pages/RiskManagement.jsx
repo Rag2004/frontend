@@ -565,7 +565,10 @@ export default function RiskManagement() {
                                                     {d.decision || '—'}
                                                 </span>
                                             </td>
-                                            <td style={tdStyle}><Mono color="var(--warning)" size="0.75rem">{d.reason_code || 'OK'}</Mono></td>
+                                            <td style={tdStyle}>
+                                                {d.reason_text && <div style={{ fontSize: '0.75rem' }}>{d.reason_text}</div>}
+                                                <Mono color="var(--warning)" size={d.reason_text ? '0.65rem' : '0.75rem'}>{d.reason_code || 'OK'}</Mono>
+                                            </td>
                                             <td style={tdStyle}><Mono color="var(--negative)" size="0.75rem">{(d.checks_failed || []).join(', ') || '—'}</Mono></td>
                                             <td style={tdStyle}><Mono color="var(--positive)" size="0.75rem">{(d.checks_passed || []).length}</Mono></td>
                                         </tr>
