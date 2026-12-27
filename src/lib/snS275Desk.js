@@ -36,6 +36,14 @@ export const SN_MSBPEN12_TG_PARENT_IDS = PEN_12_TIMES.map((_, index) => `SN_MSBP
 export const NF_MSBPEN12_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_MSBPEN12_T${index + 1}`);
 export const NF_MSBPEN12_TR_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_MSBPEN12_TR_T${index + 1}`);
 export const NF_MSBPEN12_TG_PARENT_IDS = PEN_12_TIMES.map((_, index) => `NF_MSBPEN12_TG_T${index + 1}`);
+/** Pendulum V8, one signal, one order: plain, trail (expiry day) and target (days before expiry). */
+const P8S1_MODES = ['', '_TR', '_TG'];
+const p8s1Ids = (prefix) =>
+  P8S1_MODES.flatMap((mode) => PEN_12_TIMES.map((_, index) => `${prefix}${mode}_T${index + 1}`));
+const p8s1Desk = (prefix) => Object.assign({}, ...P8S1_MODES.map((mode) => pen12Desk(`${prefix}${mode}`)));
+export const NF_P8S1_IDS = p8s1Ids('NF_P8S1');
+export const SN_P8S1_IDS = p8s1Ids('SN_P8S1');
+export const P8S1_DESK = { ...p8s1Desk('NF_P8S1'), ...p8s1Desk('SN_P8S1') };
 export const SN_PEN_12_DESK = pen12Desk('SN_PEN_12');
 export const NF_PEN_12_DESK = pen12Desk('NF_PEN_12');
 export const NF_PEN_12_DIR_DESK = pen12Desk('NF_PEN_12_DIR');

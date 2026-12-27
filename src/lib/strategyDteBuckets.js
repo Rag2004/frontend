@@ -1,4 +1,4 @@
-import { NF_MSBPEN12_PARENT_IDS, NF_MSBPEN12_TG_PARENT_IDS, NF_MSBPEN12_TR_PARENT_IDS, NF_PEN_12_DIR_PARENT_IDS, NF_PEN_12_PARENT_IDS, NF_TGT_PEN12_PARENT_IDS, NF_TR_PEN_12_PARENT_IDS, SN_MSBPEN12_PARENT_IDS, SN_MSBPEN12_TG_PARENT_IDS, SN_MSBPEN12_TR_PARENT_IDS, SN_PEN_12_PARENT_IDS, SN_TGT_PEN12_PARENT_IDS, SN_TR_PEN12_PARENT_IDS } from './snS275Desk';
+import { NF_P8S1_IDS, SN_P8S1_IDS, NF_MSBPEN12_PARENT_IDS, NF_MSBPEN12_TG_PARENT_IDS, NF_MSBPEN12_TR_PARENT_IDS, NF_PEN_12_DIR_PARENT_IDS, NF_PEN_12_PARENT_IDS, NF_TGT_PEN12_PARENT_IDS, NF_TR_PEN_12_PARENT_IDS, SN_MSBPEN12_PARENT_IDS, SN_MSBPEN12_TG_PARENT_IDS, SN_MSBPEN12_TR_PARENT_IDS, SN_PEN_12_PARENT_IDS, SN_TGT_PEN12_PARENT_IDS, SN_TR_PEN12_PARENT_IDS } from './snS275Desk';
 
 /** Frontend-only DTE bucket filters for Setup & Risk (backend IDs unchanged). */
 
@@ -8,6 +8,7 @@ export const DTE_FILTERS = {
   NIFTY_1DT: 'nifty_1dt',
   NIFTY_2DT: 'nifty_2dt',
   SENSEX_0DT: 'sensex_0dt',
+  SENSEX_1DT: 'sensex_1dt',
 };
 
 export const DTE_FILTER_OPTIONS = [
@@ -16,6 +17,7 @@ export const DTE_FILTER_OPTIONS = [
   { value: DTE_FILTERS.NIFTY_1DT, label: 'Nifty 1DTE' },
   { value: DTE_FILTERS.NIFTY_2DT, label: 'Nifty 2DTE' },
   { value: DTE_FILTERS.SENSEX_0DT, label: 'Sensex 0DTE' },
+  { value: DTE_FILTERS.SENSEX_1DT, label: 'Sensex 1DTE' },
 ];
 
 const NIFTY_MULTI = [DTE_FILTERS.NIFTY_0DT, DTE_FILTERS.NIFTY_1DT, DTE_FILTERS.NIFTY_2DT];
@@ -25,6 +27,12 @@ const CLOCK_FAMILY = /^(.+)_T(\d+)$/;
 const FAMILY_LABELS = {
   NF_PEN_12_DIR: 'NF_PEN_12_DIR (not final)',
 };
+
+/** P8S1: trail books trade on expiry day, target books on the days before it, plain books on both. */
+function p8s1Buckets(id, expiryDay, daysBefore) {
+  if (id.includes('_TR_')) return expiryDay;
+  return id.includes('_TG_') ? daysBefore : [...expiryDay, ...daysBefore];
+}
 
 /** Backend strategy ID → filter bucket membership. */
 const STRATEGY_DTE_BUCKETS = {
@@ -66,6 +74,15 @@ const STRATEGY_DTE_BUCKETS = {
   ...Object.fromEntries(NF_MSBPEN12_TR_PARENT_IDS.map((id) => [id, NIFTY_MULTI])),
   ...Object.fromEntries(NF_MSBPEN12_TG_PARENT_IDS.map((id) => [id, NIFTY_MULTI])),
   ...Object.fromEntries(NF_TR_PEN_12_PARENT_IDS.map((id) => [id, [DTE_FILTERS.NIFTY_0DT]])),
+  ...Object.fromEntries(
+    NF_P8S1_IDS.map((id) => [
+      id,
+      p8s1Buckets(id, [DTE_FILTERS.NIFTY_0DT], [DTE_FILTERS.NIFTY_1DT, DTE_FILTERS.NIFTY_2DT]),
+    ]),
+  ),
+  ...Object.fromEntries(
+    SN_P8S1_IDS.map((id) => [id, p8s1Buckets(id, [DTE_FILTERS.SENSEX_0DT], [DTE_FILTERS.SENSEX_1DT])]),
+  ),
   ...Object.fromEntries(NF_S90_IDS.map((id) => [id, NIFTY_MULTI])),
   ...Object.fromEntries(SN_275_IDS.map((id) => [id, [DTE_FILTERS.SENSEX_0DT]])),
 };
