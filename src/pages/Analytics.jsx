@@ -69,6 +69,17 @@ function fmtRatio(v, digits = 2) {
   return `${v.toFixed(digits)}\u00D7`;
 }
 
+function SlippageCell({ row, bold = false }) {
+  return (
+    <td
+      className={`px-3 py-2 text-right font-mono tabular-nums ${bold ? 'font-bold' : ''} ${pnlColor(row.slippage)}`}
+      title={row.slippage_exits ? `${row.slippage_exits} stop, target or trail exits` : undefined}
+    >
+      {row.slippage != null ? fmtINR(row.slippage) : '—'}
+    </td>
+  );
+}
+
 function sumPortfolioDay(rows) {
   const num = (row, key) => Number(row?.[key]) || 0;
   const grossWin = rows.reduce((total, row) => total + num(row, 'gross_win'), 0);
@@ -77,6 +88,7 @@ function sumPortfolioDay(rows) {
   const losses = rows.reduce((total, row) => total + num(row, 'losses_count'), 0);
   const trades = rows.reduce((total, row) => total + num(row, 'trades_count'), 0);
   const capital = rows.reduce((total, row) => total + num(row, 'capital_used_peak'), 0);
+  const slippageExits = rows.reduce((total, row) => total + num(row, 'slippage_exits'), 0);
   const avgWin = wins ? grossWin / wins : null;
   const avgLoss = losses ? grossLoss / losses : null;
   return {
@@ -85,6 +97,8 @@ function sumPortfolioDay(rows) {
     gross_pnl: rows.reduce((total, row) => total + num(row, 'gross_pnl'), 0),
     charges_total: rows.reduce((total, row) => total + num(row, 'charges_total'), 0),
     net_pnl: rows.reduce((total, row) => total + num(row, 'net_pnl'), 0),
+    slippage: slippageExits ? rows.reduce((total, row) => total + num(row, 'slippage'), 0) : null,
+    slippage_exits: slippageExits,
     trades_count: trades,
     wins_count: wins,
     losses_count: losses,
@@ -1117,6 +1131,12 @@ export default function Analytics() {
                     <th className="px-3 py-2 text-right">Gross PnL</th>
                     <th className="px-3 py-2 text-right">Charges</th>
                     <th className="px-3 py-2 text-right">Net PnL</th>
+                    <th
+                      className="px-3 py-2 text-right"
+                      title="Actual fill against the expected stop or target price × quantity. LegSL, MateSL, LegTarget and TrailStop exits only. Already part of PnL."
+                    >
+                      Slippage
+                    </th>
                     <th className="px-3 py-2 text-right">Trades</th>
                     <th className="px-3 py-2 text-right" title="Wins / Losses">W/L</th>
                     <th className="px-3 py-2 text-right">Win %</th>
@@ -1126,7 +1146,7 @@ export default function Analytics() {
                   </tr>
                   <tr className="qd-table-group">
                     <th className="px-3 py-1" />
-                    <th className="px-3 py-1 text-center" colSpan={5}>P&amp;L</th>
+                    <th className="px-3 py-1 text-center" colSpan={6}>P&amp;L</th>
                     <th className="px-3 py-1 text-center" colSpan={5}>Trade quality</th>
                   </tr>
                 </thead>
@@ -1155,6 +1175,7 @@ export default function Analytics() {
                       <td className={`px-3 py-2 text-right font-mono tabular-nums ${pnlColor(s.net_pnl)}`}>
                         {fmtINR(s.net_pnl)}
                       </td>
+                      <SlippageCell row={s} />
                       <td className="px-3 py-2 text-right font-mono tabular-nums">{s.trades_count || 0}</td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-desk-muted">
                         {(s.wins_count || 0)}/{(s.losses_count || 0)}
@@ -1194,6 +1215,7 @@ export default function Analytics() {
                     <td className={`px-3 py-2 text-right font-mono tabular-nums font-bold ${pnlColor(dayFooter.net_pnl)}`}>
                       {fmtINR(dayFooter.net_pnl)}
                     </td>
+                    <SlippageCell row={dayFooter} bold />
                     <td className="px-3 py-2 text-right font-mono tabular-nums">{dayFooter.trades_count || 0}</td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-desk-muted">
                       {(dayFooter.wins_count || 0)}/{(dayFooter.losses_count || 0)}
