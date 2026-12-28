@@ -26,7 +26,7 @@ export function buildStrategyUnderlyingMap(configs) {
 }
 
 /** Resolved scrip id from config or NF_/SN_ prefix; null if unknown. */
-function resolveUnderlyingScrip(strategyId, strategyUnderlyingById) {
+export function resolveUnderlyingScrip(strategyId, strategyUnderlyingById) {
   const explicit = Number(strategyUnderlyingById?.[strategyId]);
   if (Number.isFinite(explicit) && explicit > 0) return explicit;
   return inferUnderlyingFromStrategyId(strategyId);
