@@ -17,7 +17,6 @@ import { getDeskBookConfig } from '../config/deskProfile';
 import { API } from '../config/deskApi';
 
 const DESK_BOOK = getDeskBookConfig();
-const LOAD_LIMIT = 2000;
 const cleanName = (id) => getStrategyDisplayName(id);
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -234,13 +233,43 @@ function DateNav({ datePreset, setDatePreset, customDate, setCustomDate, dateRan
   );
 }
 
+/** Orders or closed trades for the chosen IST dates. Loads again when the dates or the book change. */
+function useHistory(path, field, broker, { start, end }, noRowsTitle) {
+  const [rows, setRows] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const latest = useRef(0);
+
+  const reload = useCallback(() => {
+    const request = ++latest.current;
+    const params = new URLSearchParams({ date_from: start, date_to: end, limit: 200 });
+    if (broker) params.set('broker', broker);
+    fetch(`${API}/${path}?${params}`)
+      .then((r) => {
+        if (!r.ok) throw new Error(`${path} ${r.status}`);
+        return r.json();
+      })
+      .then((d) => [d[field] || [], 'ready'])
+      .catch(() => [[], 'error'])
+      .then(([nextRows, nextStatus]) => {
+        if (request !== latest.current) return; // the dates changed while this was loading
+        setRows(nextRows);
+        setStatus(nextStatus);
+      });
+  }, [path, field, broker, start, end]);
+
+  useEffect(() => {
+    setRows([]);
+    setStatus('loading');
+    reload();
+  }, [reload]);
+
+  const emptyTitle = { loading: 'Loading…', error: 'Could not load this date. Try again.' }[status] || noRowsTitle;
+  return { rows, reload, emptyTitle };
+}
+
 export default function Orders() {
   const [broker, setBroker] = useState(DESK_BOOK.broker);
   const [positions, setPositions] = useState([]);
-  const [orders, setOrders] = useState([]);
-  const [orderTotal, setOrderTotal] = useState(0);
-  const [closed, setClosed] = useState([]);
-  const [closedTotal, setClosedTotal] = useState(0);
   const [tab, setTab] = useState('positions');
   const [strategyFilter, setStrategyFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -274,31 +303,11 @@ export default function Orders() {
       .then((d) => setPositions(d.positions || []));
   }, [brokerParam]);
 
-  const loadOrders = useCallback(() => {
-    const base = `${API}/orders?limit=${LOAD_LIMIT}&skip=0`;
-    const url = brokerParam ? `${base}&broker=${brokerParam}` : base;
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : { orders: [], total: 0 }))
-      .then((d) => {
-        setOrders(d.orders || []);
-        setOrderTotal(typeof d.total === 'number' ? d.total : (d.orders || []).length);
-      })
-      .catch(() => { setOrders([]); setOrderTotal(0); });
-  }, [brokerParam]);
+  const { rows: orders, reload: loadOrders, emptyTitle: ordersEmptyTitle } =
+    useHistory('orders', 'orders', brokerParam, orderDateRange, 'No orders on this date.');
+  const { rows: closed, reload: loadClosed, emptyTitle: closedEmptyTitle } =
+    useHistory('closed-trades', 'trades', brokerParam, closedDateRange, 'No trades executed on this date.');
 
-  const loadClosed = useCallback(() => {
-    const base = `${API}/closed-trades?limit=${LOAD_LIMIT}&skip=0`;
-    const url = brokerParam ? `${base}&broker=${brokerParam}` : base;
-    fetch(url)
-      .then((r) => (r.ok ? r.json() : { trades: [], total: 0 }))
-      .then((d) => {
-        setClosed(d.trades || []);
-        setClosedTotal(typeof d.total === 'number' ? d.total : (d.trades || []).length);
-      })
-      .catch(() => { setClosed([]); setClosedTotal(0); });
-  }, [brokerParam]);
-
-  useEffect(() => { loadOrders(); loadClosed(); }, [loadOrders, loadClosed]);
   useApiPoll(loadPositions, 8000, true, [brokerParam]);
 
   useEffect(() => {
@@ -836,7 +845,7 @@ export default function Orders() {
             getRowId={(row) => row.order_id || row.execution_id || `${row.signal_id}-${row.filled_at}`}
             initialSorting={[{ id: 'time', desc: true }]}
             density="default"
-            emptyTitle="No orders on this date."
+            emptyTitle={ordersEmptyTitle}
             onRowClick={(row) => toggleExpand(`ord-${row.order_id}`)}
           />
           {filteredOrders.map((o) =>
@@ -862,7 +871,7 @@ export default function Orders() {
             columns={closedColumns}
             getRowId={(row) => row.trade_id}
             density="default"
-            emptyTitle="No trades executed on this date."
+            emptyTitle={closedEmptyTitle}
             onRowClick={(row) => toggleExpand(`cl-${row.trade_id}`)}
           />
           {closedWithPnl.map((t) =>
