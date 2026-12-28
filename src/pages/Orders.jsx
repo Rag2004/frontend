@@ -5,6 +5,7 @@ import { DeskTable } from '../components/DeskTable';
 import { PositionLegBadge } from '../components/PositionLegBadge';
 import { useApiPoll } from '../hooks/useApiPoll';
 import { positionLegRowClass } from '../lib/positionLeg';
+import { computeExitSlippage } from '../lib/exitSlippage';
 import { formatStrategyLabel, getStrategyDisplayName, strategyMatchesSearch } from '../lib/strategyDisplayNames';
 import {
   NF_S0_10_ID,
@@ -446,7 +447,7 @@ export default function Orders() {
   };
 
   const closedWithPnl = useMemo(() =>
-    filteredClosed.map((t) => ({ ...t, _pnl: computeTradePnl(t) })),
+    filteredClosed.map((t) => ({ ...t, _pnl: computeTradePnl(t), _slip: computeExitSlippage(t) })),
     [filteredClosed]
   );
 
@@ -578,6 +579,24 @@ export default function Orders() {
       cell: ({ row }) => {
         const v = row.original._pnl;
         return v != null ? <span className={`font-semibold ${pnlColor(v)}`}>₹{fmtINR(v)}</span> : '—';
+      },
+    },
+    {
+      id: '_slip', header: 'Slippage', meta: { numeric: true },
+      accessorFn: (row) => row._slip?.points,
+      sortUndefined: 'last',
+      cell: ({ row }) => {
+        const slip = row.original._slip;
+        if (!slip) return '—';
+        return (
+          <span
+            className={`whitespace-nowrap ${pnlColor(slip.points)}`}
+            title={`${row.original.exit_type}: expected exit ${slip.expected.toFixed(2)}, actual fill ${slip.actual.toFixed(2)}`}
+          >
+            <span className="font-semibold">{slip.points.toFixed(2)} pts</span>
+            <span className="block text-xs">{slip.percent.toFixed(2)}%</span>
+          </span>
+        );
       },
     },
     { accessorKey: 'exit_type', header: 'Exit Type', cell: ({ getValue }) => getValue() || '—' },
