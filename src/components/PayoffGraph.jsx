@@ -14,6 +14,7 @@ import {
 } from '../lib/indexFilter';
 import { API } from '../config/deskApi';
 import AlgoSeriesPicker from './AlgoSeriesPicker';
+import PremiumStrip from './PremiumStrip';
 
 import { getStrategyDisplayName as cleanName } from '../lib/strategyDisplayNames';
 
@@ -241,6 +242,10 @@ export default function PayoffGraph({
                         <Mono color="var(--warning)" size="0.85rem">{breakevens.length > 0 ? breakevens.map((be) => Math.round(be)).join(' / ') : '—'}</Mono>
                     </div>
                 </div>
+            )}
+
+            {positions.length > 0 && (
+                <PremiumStrip positions={positions} strategyUnderlyingById={strategyUnderlyingById} />
             )}
 
             <div style={{ padding: '0.5rem', height: chartHeight, minWidth: 0 }}>
