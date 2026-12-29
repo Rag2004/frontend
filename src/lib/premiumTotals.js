@@ -1,7 +1,7 @@
 import { NIFTY_SCRIP, SENSEX_SCRIP, resolveUnderlyingScrip } from './indexFilter';
 
 /** Exchange contract sizes. Same values as RMS `underlying_multiplier.py`. */
-const LOT_SIZE_BY_SCRIP = { [NIFTY_SCRIP]: 65, [SENSEX_SCRIP]: 20 };
+export const LOT_SIZE_BY_SCRIP = { [NIFTY_SCRIP]: 65, [SENSEX_SCRIP]: 20 };
 
 const emptyLeg = () => ({ qty: 0, points: 0, rupees: 0 });
 const emptySide = () => ({ sold: emptyLeg(), hedge: emptyLeg() });

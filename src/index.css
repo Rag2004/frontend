@@ -3305,3 +3305,54 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   box-shadow: inset -2px 0 0 rgba(56, 189, 248, 0.35);
 }
 .pf-heat-val--diag { font-size: 0.55rem; opacity: 0.9; }
+
+/* Payoff page */
+.payoff { display: flex; flex-direction: column; gap: 0.5rem; container-type: inline-size; }
+.payoff--framed { padding: 0.75rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.payoff-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.payoff-head h3 { margin: 0; font-size: var(--text-section); font-weight: 600; }
+.payoff-head__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; font-size: 0.8125rem; }
+.payoff-spot { font-family: var(--mono); color: var(--warning); }
+.payoff-accent { color: var(--accent); }
+.payoff-pos { color: var(--positive); }
+.payoff-neg { color: var(--negative); }
+.payoff-warn { color: var(--warning); }
+.payoff-unit { font-size: 0.75rem; font-weight: 400; color: var(--text-muted); }
+.payoff-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem; }
+.payoff-tiles .qd-kpi-tile { min-height: 86px; justify-content: flex-start; }
+.payoff-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 0.5rem; }
+.payoff-side { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+@container (max-width: 1000px) {
+  .payoff-body { grid-template-columns: minmax(0, 1fr); }
+  .payoff-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+}
+.payoff-card { min-width: 0; padding: 0.75rem; background: var(--surface-panel); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+.payoff-card__title { margin: 0 0 0.5rem; font-size: 0.875rem; font-weight: 600; }
+.payoff-card__title span { font-weight: 400; color: var(--text-muted); }
+.payoff-chart { display: flex; flex-direction: column; gap: 0.5rem; }
+.payoff-chart__plot { height: 420px; min-width: 0; }
+.payoff-chart__message { display: grid; place-items: center; min-height: 260px; color: var(--text-muted); }
+.payoff-switch { display: flex; gap: 0.25rem; }
+.payoff-switch button { padding: 0.25rem 0.75rem; font: inherit; font-size: 0.8125rem; color: var(--text-muted); background: transparent; border: 1px solid var(--border-bright); border-radius: var(--radius-sm); cursor: pointer; }
+.payoff-switch button[aria-pressed='true'] { color: var(--text); border-color: var(--accent); }
+.payoff-tooltip { padding: 0.5rem 0.75rem; font-size: 0.75rem; background: var(--surface-panel); border: 1px solid var(--border-bright); border-radius: var(--radius-md); }
+.payoff-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.75rem; font-size: 0.8125rem; color: var(--text-muted); }
+.payoff-row b { font-family: var(--mono); font-weight: 600; color: var(--text); }
+.payoff-row b.payoff-pos { color: var(--positive); }
+.payoff-row b.payoff-neg { color: var(--negative); }
+.payoff-row--total { align-items: baseline; padding-top: 0.5rem; border-top: 1px solid var(--border-bright); }
+.payoff-row--total b { font-size: 1.25rem; color: var(--accent); }
+.payoff-margin-index { margin-bottom: 0.75rem; }
+.payoff-cost { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; font-size: 0.8125rem; }
+.payoff-cost__box { display: flex; align-items: center; gap: 0.35rem; flex: 0 0 150px; }
+.payoff-cost__status { min-height: 1.2rem; font-size: 0.75rem; text-align: right; color: var(--text-muted); }
+.payoff-cost__status--error { color: var(--negative); }
+.payoff-note { margin: 0.5rem 0 0; font-size: 0.75rem; color: var(--warning); }
+.payoff-table-scroll { overflow-x: auto; }
+.payoff-table { font-size: 0.8125rem; }
+.payoff-table th, .payoff-table td { padding: 0.4rem 0.5rem; text-align: right; white-space: nowrap; }
+.payoff-table th:first-child { text-align: left; }
+.payoff-table td { font-family: var(--mono); }
+.payoff-table small { display: block; font-size: 0.7rem; font-weight: 400; color: var(--text-muted); }
+.payoff-table__total th, .payoff-table__total td { font-weight: 600; border-top: 1px solid var(--border-bright); }
+.payoff-table--premium th, .payoff-table--premium td { padding-inline: 0.25rem; }
