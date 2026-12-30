@@ -65,14 +65,6 @@ function combine(legs) {
   };
 }
 
-/** The sold leg on one side that spot reaches first, and how far spot is from it (negative = in the money). */
-function nearestSold(legs, optionType, spot) {
-  const strikes = legs.filter((l) => l.side === 'SELL' && l.optionType === optionType).map((l) => l.strike);
-  if (!strikes.length || !(spot > 0)) return null;
-  const strike = optionType === 'CE' ? Math.min(...strikes) : Math.max(...strikes);
-  return { strike, away: optionType === 'CE' ? strike - spot : spot - strike };
-}
-
 /**
  * Strike chain for the legs of one index and expiry: held strikes only, lowest first.
  *
@@ -102,15 +94,10 @@ export function buildStrikeMap(legs, spot) {
   return {
     rows,
     spotIndex,
-    nearestSold: { CE: nearestSold(legs, 'CE', spot), PE: nearestSold(legs, 'PE', spot) },
     pnl: {
       CE: sumPnl(legs.filter((l) => l.optionType === 'CE')),
       PE: sumPnl(legs.filter((l) => l.optionType === 'PE')),
     },
-    sides: ['SELL', 'BUY']
-      .map((side) => ({ side, legs: legs.filter((l) => l.side === side) }))
-      .filter((s) => s.legs.length)
-      .map((s) => ({ side: s.side, pnl: sumPnl(s.legs), pct: pctOfFill(s.legs) })),
     unpriced: legs.filter((l) => l.pnl == null).length,
   };
 }

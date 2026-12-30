@@ -36,7 +36,6 @@ test('P&L % is signed by what the move means for the leg', () => {
   // same contract, fill 100, price now 75: the seller is up 25%, the buyer is down 25%
   const m = map([pos({ unrealized_pnl: 1625 }), pos({ side: 'BUY', unrealized_pnl: -1625 })]);
   assert.deepEqual(m.rows.map((r) => [r.CE.side, r.CE.now, r.CE.pct]), [['SELL', 75, 25], ['BUY', 75, -25]]);
-  assert.deepEqual(m.sides.map((s) => [s.side, s.pct]), [['SELL', 25], ['BUY', -25]]);
 });
 
 test('lists only held strikes, low to high, with the spot line in its place', () => {
@@ -47,19 +46,6 @@ test('lists only held strikes, low to high, with the spot line in its place', ()
   assert.equal(map(legs, 24000).spotIndex, 0);
   assert.equal(map(legs, 26000).spotIndex, 2);
   assert.equal(map(legs, 0).spotIndex, null);
-});
-
-test('finds the sold strike spot reaches first on each side, ignoring bought legs', () => {
-  const legs = [
-    pos({ strike: 25100 }), pos({ strike: 25000 }), pos({ strike: 24950, side: 'BUY' }),
-    pos({ strike: 24700, option_type: 'PE' }), pos({ strike: 24800, option_type: 'PE' }),
-  ];
-  assert.deepEqual(map(legs, 24900).nearestSold, { CE: { strike: 25000, away: 100 }, PE: { strike: 24800, away: 100 } });
-  // past the strike the leg is in the money
-  assert.equal(map(legs, 25040).nearestSold.CE.away, -40);
-  assert.equal(map(legs, 24750).nearestSold.PE.away, -50);
-  assert.deepEqual(map(legs, 0).nearestSold, { CE: null, PE: null });
-  assert.equal(map([pos({ side: 'BUY' })], 24900).nearestSold.CE, null);
 });
 
 test('row keys are unique when a strike needs two rows', () => {
@@ -76,8 +62,13 @@ test('a leg without a live price is not counted as zero PnL', () => {
   assert.equal(leg.now, null);
   assert.equal(leg.pnl, null);
   assert.equal(leg.pct, null);
-  // the unpriced leg's fill value must not water down the side's percentage
-  assert.deepEqual(m.sides, [{ side: 'SELL', pnl: 500, pct: (500 / 6500) * 100 }]);
+});
+
+test('an unpriced part of a combined leg does not water down its percentage', () => {
+  const leg = map([pos({ unrealized_pnl: 1625 }), pos({ strategy_id: 'NF_B', unrealized_pnl: null })]).rows[0].CE;
+  assert.equal(leg.lots, 2);
+  assert.equal(leg.pnl, null);
+  assert.equal(leg.pct, 25);
 });
 
 test('skips closed, non-option and unknown-index rows and resolves the index by strategy', () => {

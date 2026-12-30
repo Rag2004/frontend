@@ -78,33 +78,14 @@ function LegCells({ type, leg }) {
   ));
 }
 
-function NearestSold({ type, nearest }) {
-  const name = type === 'CE' ? 'call' : 'put';
-  let text = null;
-  if (nearest) {
-    const points = Math.round(Math.abs(nearest.away)).toLocaleString('en-IN');
-    text = nearest.away < 0
-      ? `Sold ${name} ${fmtStrike(nearest.strike)} is ${points} in the money`
-      : `Nearest sold ${name} is ${points} ${type === 'CE' ? 'above' : 'below'}`;
-  }
-  return (
-    <td
-      colSpan={SIDES[type].columns.length}
-      className={cn(`strike-${type.toLowerCase()}`, nearest?.away < 0 && 'strike-spot__itm')}
-    >
-      {text}
-    </td>
-  );
-}
-
-function SpotRow({ spot, nearestSold, rowRef }) {
+function SpotRow({ spot, rowRef }) {
   return (
     <tr className="strike-spot" ref={rowRef}>
-      <NearestSold type="CE" nearest={nearestSold.CE} />
-      <th scope="row" className="strike-col--strike" aria-label="Spot">
-        {spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      <td colSpan={SIDES.CE.columns.length} />
+      <th scope="row" className="strike-col--strike">
+        Spot {spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
       </th>
-      <NearestSold type="PE" nearest={nearestSold.PE} />
+      <td colSpan={SIDES.PE.columns.length} />
     </tr>
   );
 }
@@ -148,7 +129,7 @@ function Switch({ label, options, value, onChange }) {
  * The scrolling chain. It centres on spot when it mounts, so the parent remounts it (by key)
  * when the index or expiry changes. Price updates never move the scroll position.
  */
-function Chain({ map, spot, spotButtonRef, onOverflowChange }) {
+function Chain({ map, title, spot, spotButtonRef, onOverflowChange }) {
   const boxRef = useRef(null);
   const spotRowRef = useRef(null);
   const settledRef = useRef(false);
@@ -185,7 +166,7 @@ function Chain({ map, spot, spotButtonRef, onOverflowChange }) {
     return () => observer.disconnect();
   }, [onOverflowChange]);
 
-  const spotRow = hasSpot && <SpotRow spot={spot} nearestSold={map.nearestSold} rowRef={spotRowRef} />;
+  const spotRow = hasSpot && <SpotRow spot={spot} rowRef={spotRowRef} />;
   return (
     <div className="strike-map__scroll" ref={boxRef} tabIndex={0} role="region" aria-label="Strike chain">
       <table className="strike-table">
@@ -197,7 +178,7 @@ function Chain({ map, spot, spotButtonRef, onOverflowChange }) {
         <thead>
           <tr className="strike-title">
             <SideTitle type="CE" pnl={map.pnl.CE} />
-            <td />
+            <th scope="col" className="strike-col--strike">{title}</th>
             <SideTitle type="PE" pnl={map.pnl.PE} />
           </tr>
           <tr className="strike-heads">
@@ -269,16 +250,10 @@ export default function StrikeMap({ positions, configs, positionsStatus }) {
     return <p className="no-positions" role="status">{message}</p>;
   }
 
+  const canGoToSpot = overflows && map.spotIndex != null;
   return (
     <section className="strike-map" aria-label="Strike map">
-      <div className="strike-map__top">
-        <span className="strike-map__name">{index.name} {formatExpiry(expiry)}</span>
-        {map.sides.map(({ side, pnl, pct }) => (
-          <span key={side} className="strike-map__part">
-            {side === 'SELL' ? 'Sold options' : 'Bought hedges'}{' '}
-            <strong className={tone(pnl)}>{signedInr(pnl)} ({fmtPct(pct)})</strong>
-          </span>
-        ))}
+      {(indexes.length > 1 || expiries.length > 1 || canGoToSpot) && (
         <div className="strike-map__controls">
           {indexes.length > 1 && (
             <Switch
@@ -296,11 +271,11 @@ export default function StrikeMap({ positions, configs, positionsStatus }) {
               onChange={setPickedExpiry}
             />
           )}
-          {overflows && map.spotIndex != null && (
+          {canGoToSpot && (
             <button type="button" className="strike-map__spot" onClick={() => goToSpotRef.current?.()}>Go to spot</button>
           )}
         </div>
-      </div>
+      )}
       {(positionsStatus === 'error' || map.unpriced > 0 || map.spotIndex == null) && (
         <div className="strike-map__warn" role="status">
           {positionsStatus === 'error' && <span>Not updating. Showing the last positions.</span>}
@@ -315,6 +290,7 @@ export default function StrikeMap({ positions, configs, positionsStatus }) {
       <Chain
         key={`${index.scrip}|${expiry}`}
         map={map}
+        title={`${index.name} ${formatExpiry(expiry)}`}
         spot={spot}
         spotButtonRef={goToSpotRef}
         onOverflowChange={setOverflows}

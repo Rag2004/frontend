@@ -3364,11 +3364,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .strike-map { --strike-line: #2b384d; display: flex; flex-direction: column; gap: 0.5rem; }
 .strike-map .green { color: #4ade80; }
 .strike-map .red { color: #fca5a5; }
-.strike-map__top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1.5rem; min-height: 1.75rem; }
-.strike-map__name { font-size: 0.8125rem; font-weight: 600; }
-.strike-map__part { font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; }
-.strike-map__part strong { font-family: var(--mono); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-.strike-map__controls { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.strike-map__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .strike-map__spot {
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--accent);
@@ -3413,10 +3409,12 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .strike-table tbody tr:last-child > * { border-bottom: 0; }
 .strike-table .strike-ce { text-align: right; }
 .strike-table .strike-col--strike { text-align: center; }
-.strike-table thead th, .strike-table thead td { position: sticky; z-index: 3; }
-.strike-table .strike-title > * { top: 0; height: var(--strike-title); font-size: 0.8125rem; font-weight: 600; background: var(--bg-panel); }
+/* The shadows on the two header rows cover the hairline gaps that scaled screens leave above sticky cells. */
+.strike-table thead th { position: sticky; z-index: 3; }
+.strike-table .strike-title > * { top: 0; height: var(--strike-title); font-size: 0.8125rem; font-weight: 600; background: var(--bg-panel); box-shadow: 0 -1px 0 var(--bg-panel); }
 .strike-table .strike-heads > * {
   top: var(--strike-title);
+  box-shadow: 0 -1px 0 var(--strike-line);
   height: var(--strike-heads);
   font-size: 0.6875rem;
   font-weight: 500;
@@ -3427,7 +3425,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .strike-table tbody .strike-col--strike { font-family: var(--mono); font-size: 0.8125rem; font-weight: 600; background: #111a2b; }
 .strike-table tbody .strike-muted { color: var(--text-muted); }
 .strike-now { line-height: 1.25; }
-.strike-fill { font-family: var(--mono); font-size: 0.6875rem; line-height: 1.25; color: var(--text-muted); }
+.strike-fill { font-family: var(--mono); font-size: 0.6875rem; line-height: 1.25; color: #b6bfcc; }
 .strike-pct { display: inline-block; min-width: 4rem; padding: 0.125rem 0.4rem; border-radius: 3px; font-family: var(--mono); font-weight: 600; text-align: right; background: var(--bg-panel); }
 .strike-pct--up1 { color: #d1fae5; background: #143d2d; }
 .strike-pct--up2 { color: #d1fae5; background: #17553c; }
@@ -3446,4 +3444,3 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: #0c2a3d;
 }
 .strike-table tbody .strike-spot > .strike-col--strike { font-size: 0.8125rem; color: #7dd3fc; }
-.strike-table tbody .strike-spot > .strike-spot__itm { color: var(--warning); font-weight: 600; }
