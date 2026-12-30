@@ -4,6 +4,7 @@ import { toISTTime, toIST } from '../utils/formatIST';
 import { formatCfgExpiry, getContractMultiplier } from '../utils/manualTradeHelpers';
 import MTMChart from '../components/MTMChart';
 import PayoffGraph from '../components/PayoffGraph';
+import StrikeMap from '../components/StrikeMap';
 import { DeskTable } from '../components/DeskTable';
 import { PositionLegBadge } from '../components/PositionLegBadge';
 import { SquareOffLegDialog } from '../components/SquareOffLegDialog';
@@ -31,7 +32,7 @@ import {
 } from '../lib/baseCapital';
 
 const DESK_BOOK = getDeskBookConfig();
-const TABS = ['PnL Table', 'MTM Chart', 'Payoff'];
+const TABS = ['PnL Table', 'Strike Map', 'MTM Chart', 'Payoff'];
 
 const cleanName = (id) => getStrategyDisplayName(id);
 
@@ -71,6 +72,7 @@ export default function PnL() {
   const [symbols, setSymbols] = useState([]);
   const [rmsStrategies, setRmsStrategies] = useState({});
   const [positions, setPositions] = useState([]);
+  const [positionsStatus, setPositionsStatus] = useState('loading');
   const [selectedStrategy, setSelectedStrategy] = useState(null);
   const [expandedFamilies, setExpandedFamilies] = useState(() => new Set());
   const [pnlError, setPnlError] = useState(null);
@@ -142,16 +144,20 @@ export default function PnL() {
 
     const posQ = brokerParam ? `?broker=${brokerParam}` : '';
     fetch(`${API}/positions${posQ}`)
-      .then((r) => r.json())
-      .then((d) => setPositions(
-        (d.positions || []).map((p) => ({
+      .then((r) => {
+        if (!r.ok) throw new Error(`Positions API ${r.status}`);
+        return r.json();
+      })
+      .then((d) => {
+        setPositionsStatus('ok');
+        setPositions((d.positions || []).map((p) => ({
           ...p,
           avg_price: p?.avg_price != null && p?.avg_price !== ''
             ? Number(Number(p.avg_price).toFixed(2))
             : p?.avg_price,
-        })),
-      ))
-      .catch(() => {});
+        })));
+      })
+      .catch(() => setPositionsStatus('error'));
   }, [brokerParam]);
 
   const legRowKey = (row) =>
@@ -991,8 +997,11 @@ export default function PnL() {
         </>
       )}
 
-      {activeTab === 1 && <MTMChart embedded date={todayISTDateStr()} />}
-      {activeTab === 2 && <PayoffGraph embedded />}
+      {activeTab === 1 && (
+        <StrikeMap positions={positions} configs={configs} positionsStatus={positionsStatus} />
+      )}
+      {activeTab === 2 && <MTMChart embedded date={todayISTDateStr()} />}
+      {activeTab === 3 && <PayoffGraph embedded />}
 
       <SquareOffLegDialog
         open={squareOffConfirmRow != null}

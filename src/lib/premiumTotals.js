@@ -1,4 +1,4 @@
-import { NIFTY_SCRIP, SENSEX_SCRIP, resolveUnderlyingScrip } from './indexFilter';
+import { NIFTY_SCRIP, SENSEX_SCRIP, resolveUnderlyingScrip } from './indexFilter.js';
 
 /** Exchange contract sizes. Same values as RMS `underlying_multiplier.py`. */
 export const LOT_SIZE_BY_SCRIP = { [NIFTY_SCRIP]: 65, [SENSEX_SCRIP]: 20 };
