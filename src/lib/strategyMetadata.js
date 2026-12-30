@@ -33,7 +33,7 @@ export const STRATEGY_METADATA = {
   N_3: { entry: '09:20', exit: '15:17' },
   N_6: { entry: '10:20', exit: '15:17' },
   N_12: { entry: '14:59', exit: '15:17' },
-  NF_FHR: { entry: '10:16', exit: '15:17' },
+  NF_FHR: { entry: '10:15', exit: '15:17' },
   NM1: { entry: '09:16', exit: '15:00' },
   NF_CC_Base: { entry: '09:19', exit: '15:17' },
   NF_CC_Base_TC: { entry: '09:19', exit: '15:17' },
