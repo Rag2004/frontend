@@ -727,7 +727,7 @@ export default function PnL() {
   );
 
   return (
-    <div className="card pnl-page pnl-page--inst">
+    <div className={cn('card pnl-page pnl-page--inst', activeTab === 1 && 'pnl-page--fill')}>
       <header className="pnl-hero">
         <div className="pnl-hero__titles">
           <h1>Profit &amp; Loss</h1>

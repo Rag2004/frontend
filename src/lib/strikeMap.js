@@ -2,8 +2,8 @@ import { NIFTY_SCRIP, SENSEX_SCRIP, resolveUnderlyingScrip } from './indexFilter
 import { LOT_SIZE_BY_SCRIP } from './premiumTotals.js';
 
 const STRIKE_STEP = { [NIFTY_SCRIP]: 50, [SENSEX_SCRIP]: 100 };
-/** Past this many rows the ladder shows only the strikes that are held. */
-const MAX_LADDER_ROWS = 60;
+/** Past this many strikes the empty ones stay folded, even when all strikes are asked for. */
+const MAX_LADDER_STRIKES = 400;
 
 /** Price now, worked back from the live PnL the positions API sends. Null until a leg is priced. */
 function priceNow({ side, avg, qty, pnl }) {
@@ -37,6 +37,18 @@ export function toStrikeLegs(positions, strategyUnderlyingById) {
   return legs;
 }
 
+const sumPnl = (legs) => legs.reduce((sum, l) => sum + (l.pnl ?? 0), 0);
+
+/**
+ * Gain or loss as a % of the fill value: a sold leg gains as its price falls, a bought leg as it rises.
+ * Legs without a live price are left out of both sides. Null when none is priced.
+ */
+function pctOfFill(legs) {
+  const priced = legs.filter((l) => l.pnl != null);
+  const cost = priced.reduce((sum, l) => sum + l.avg * l.qty, 0);
+  return cost > 0 ? (sumPnl(priced) / cost) * 100 : null;
+}
+
 /** Legs on one contract and one side. Sold and bought legs are never averaged together. */
 function combine(legs) {
   const { scrip, side } = legs[0];
@@ -52,58 +64,74 @@ function combine(legs) {
     avg: cost / qty,
     now,
     pnl,
-    pct: pnl != null && cost > 0 ? (pnl / cost) * 100 : null,
+    pct: pctOfFill(legs),
     strategyIds: [...new Set(legs.map((l) => l.strategyId))],
   };
 }
 
-const sumPnl = (legs) => legs.reduce((sum, l) => sum + (l.pnl ?? 0), 0);
 
 /**
- * Strike ladder for the legs of one index and expiry, highest strike first.
+ * Strike chain for the legs of one index and expiry, lowest strike first.
+ *
+ * Rows are `held` (one per sold / bought leg), `empty` (a strike with no position) or
+ * `gap` (a run of empty strikes folded from `strike` to `strikeTo`).
  * `spotIndex` is the row the spot line sits above (rows.length = below them all, null = no spot).
  */
-export function buildStrikeMap(legs, spot) {
+export function buildStrikeMap(legs, spot, { showAll = false } = {}) {
   if (!legs.length) return null;
   const step = STRIKE_STEP[legs[0].scrip];
-  const held = [...new Set(legs.map((l) => l.strike))];
+  const held = new Set(legs.map((l) => l.strike));
   const min = Math.min(...held);
   const max = Math.max(...held);
   const strikes = new Set(held);
-  if ((max - min) / step < MAX_LADDER_ROWS) {
-    for (let k = Math.ceil(min / step) * step; k < max; k += step) strikes.add(k);
-  }
+  for (let k = Math.ceil(min / step) * step; k < max; k += step) strikes.add(k);
+  const unfold = showAll && strikes.size <= MAX_LADDER_STRIKES;
 
   const cell = (strike, optionType) =>
     ['SELL', 'BUY']
       .map((side) => legs.filter((l) => l.strike === strike && l.optionType === optionType && l.side === side))
       .filter((group) => group.length)
       .map(combine);
-  const rows = [...strikes]
-    .sort((a, b) => b - a)
-    .map((strike) => ({ strike, CE: cell(strike, 'CE'), PE: cell(strike, 'PE') }));
 
+  const rows = [];
   let spotIndex = null;
-  if (spot > 0) {
-    const below = rows.findIndex((r) => r.strike <= spot);
-    spotIndex = below === -1 ? rows.length : below;
+  let gap = null;
+  for (const strike of [...strikes].sort((a, b) => a - b)) {
+    if (spot > 0 && spotIndex == null && strike > spot) {
+      spotIndex = rows.length;
+      gap = null;
+    }
+    if (held.has(strike)) {
+      const CE = cell(strike, 'CE');
+      const PE = cell(strike, 'PE');
+      for (let i = 0; i < Math.max(CE.length, PE.length); i++) {
+        rows.push({ kind: 'held', key: `${strike}-${i}`, strike, repeat: i > 0, CE: CE[i] ?? null, PE: PE[i] ?? null });
+      }
+      gap = null;
+    } else if (unfold) {
+      rows.push({ kind: 'empty', key: `${strike}`, strike, CE: null, PE: null });
+    } else if (gap) {
+      gap.strikeTo = strike;
+    } else {
+      gap = { kind: 'gap', key: `${strike}`, strike, strikeTo: strike, CE: null, PE: null };
+      rows.push(gap);
+    }
   }
+  if (spot > 0 && spotIndex == null) spotIndex = rows.length;
+
   return {
     rows,
     spotIndex,
+    maxPnl: Math.max(0, ...rows.flatMap((r) => [r.CE, r.PE]).map((l) => Math.abs(l?.pnl ?? 0))),
     pnl: {
       total: sumPnl(legs),
       CE: sumPnl(legs.filter((l) => l.optionType === 'CE')),
       PE: sumPnl(legs.filter((l) => l.optionType === 'PE')),
     },
+    sides: ['SELL', 'BUY']
+      .map((side) => ({ side, legs: legs.filter((l) => l.side === side) }))
+      .filter((s) => s.legs.length)
+      .map((s) => ({ side: s.side, pnl: sumPnl(s.legs), pct: pctOfFill(s.legs) })),
     unpriced: legs.filter((l) => l.pnl == null).length,
   };
-}
-
-/** Heat class for gain or loss as a % of the average fill. */
-export function heatClass(pct) {
-  if (pct == null) return 'strike-heat--none';
-  const size = Math.abs(pct);
-  const level = size < 10 ? 1 : size < 25 ? 2 : 3;
-  return `strike-heat--${pct >= 0 ? 'up' : 'down'}${level}`;
 }
