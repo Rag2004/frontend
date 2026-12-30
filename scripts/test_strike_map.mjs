@@ -6,8 +6,7 @@ const pos = (over) => ({
   strategy_id: 'NF_A', underlying_scrip: 13, expiry: '2027-01-05', strike: 25000,
   option_type: 'CE', side: 'SELL', quantity: 65, avg_price: 100, unrealized_pnl: 0, ...over,
 });
-const map = (positions, spot = 0, options) => buildStrikeMap(toStrikeLegs(positions, {}), spot, options);
-const label = (r) => (r.kind === 'gap' ? `${r.strike}-${r.strikeTo}` : r.strike);
+const map = (positions, spot = 0) => buildStrikeMap(toStrikeLegs(positions, {}), spot);
 
 test('combines strategies on one strike with a quantity-weighted average fill', () => {
   // price now is 90 for both legs
@@ -40,35 +39,32 @@ test('P&L % is signed by what the move means for the leg', () => {
   assert.deepEqual(m.sides.map((s) => [s.side, s.pct]), [['SELL', 25], ['BUY', -25]]);
 });
 
-test('lists strikes low to high, folding empty ones unless all are asked for', () => {
-  const legs = [pos({ strike: 25000 }), pos({ strike: 24850, option_type: 'PE' })];
-  assert.deepEqual(map(legs).rows.map(label), [24850, '24900-24950', 25000]);
-  assert.deepEqual(map(legs, 0, { showAll: true }).rows.map(label), [24850, 24900, 24950, 25000]);
-});
-
-test('puts the spot line between strikes and never inside a folded run', () => {
+test('lists only held strikes, low to high, with the spot line in its place', () => {
   const legs = [pos({ strike: 25000 }), pos({ strike: 24800, option_type: 'PE' })];
-  const mid = map(legs, 24912);
-  assert.deepEqual(mid.rows.map(label), [24800, '24850-24900', '24950-24950', 25000]);
-  assert.equal(mid.spotIndex, 2);
+  assert.deepEqual(map(legs, 24912).rows.map((r) => r.strike), [24800, 25000]);
+  assert.equal(map(legs, 24912).spotIndex, 1);
   assert.equal(map(legs, 24800).spotIndex, 1);
   assert.equal(map(legs, 24000).spotIndex, 0);
-  assert.equal(map(legs, 26000).spotIndex, 3);
+  assert.equal(map(legs, 26000).spotIndex, 2);
   assert.equal(map(legs, 0).spotIndex, null);
 });
 
-test('keeps a very wide chain folded', () => {
-  const wide = [pos({ strike: 1000 }), pos({ strike: 28000 })];
-  assert.equal(map(wide, 0, { showAll: true }).rows.length, 3);
+test('finds the sold strike spot reaches first on each side, ignoring bought legs', () => {
+  const legs = [
+    pos({ strike: 25100 }), pos({ strike: 25000 }), pos({ strike: 24950, side: 'BUY' }),
+    pos({ strike: 24700, option_type: 'PE' }), pos({ strike: 24800, option_type: 'PE' }),
+  ];
+  assert.deepEqual(map(legs, 24900).nearestSold, { CE: { strike: 25000, away: 100 }, PE: { strike: 24800, away: 100 } });
+  // past the strike the leg is in the money
+  assert.equal(map(legs, 25040).nearestSold.CE.away, -40);
+  assert.equal(map(legs, 24750).nearestSold.PE.away, -50);
+  assert.deepEqual(map(legs, 0).nearestSold, { CE: null, PE: null });
+  assert.equal(map([pos({ side: 'BUY' })], 24900).nearestSold.CE, null);
 });
 
-test('row keys are unique and the bar scale follows the biggest leg', () => {
-  const m = map([
-    pos({ unrealized_pnl: 500 }), pos({ side: 'BUY', unrealized_pnl: -900 }),
-    pos({ option_type: 'PE', unrealized_pnl: 100 }), pos({ strike: 25200, unrealized_pnl: 50 }),
-  ], 25060);
-  assert.equal(new Set(m.rows.map((r) => r.key)).size, m.rows.length);
-  assert.equal(m.maxPnl, 900);
+test('row keys are unique when a strike needs two rows', () => {
+  const m = map([pos({}), pos({ side: 'BUY' }), pos({ option_type: 'PE' })], 25060);
+  assert.deepEqual(m.rows.map((r) => r.key), ['25000-0', '25000-1']);
   assert.equal(m.rows[1].PE, null);
 });
 

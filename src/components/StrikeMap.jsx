@@ -8,16 +8,14 @@ import { getStrategyDisplayName } from '../lib/strategyDisplayNames';
 import { buildStrikeMap, toStrikeLegs } from '../lib/strikeMap';
 import { cn } from '../lib/utils';
 
-const SPOT_REFRESH_MS = 10000;
-const STRIKE_VIEWS = [
-  { value: false, label: 'My strikes' },
-  { value: true, label: 'All strikes' },
-];
+const SPOT_REFRESH_MS = 4000;
 
-const HEADERS = { lots: 'lots', avg: 'avg fill', now: 'now', pct: 'P&L %', pnl: 'P&L' };
-const PE_ORDER = ['lots', 'avg', 'now', 'pct', 'pnl'];
-const CE_ORDER = [...PE_ORDER].reverse();
-const SIDES = { CE: CE_ORDER, PE: PE_ORDER };
+const COLUMNS = { pnl: 'P&L', pct: 'P&L %', price: 'Price now', lots: 'Lots' };
+/** Calls read outwards to the left of the strike and puts to the right, so lots sit next to it on both sides. */
+const SIDES = {
+  CE: { title: 'Calls', columns: ['pnl', 'pct', 'price', 'lots'] },
+  PE: { title: 'Puts', columns: ['lots', 'price', 'pct', 'pnl'] },
+};
 
 const fmtStrike = (strike) => strike.toLocaleString('en-IN');
 const signedInr = (value) => `${Math.round(value) > 0 ? '+' : ''}${formatInr(value)}`;
@@ -33,92 +31,98 @@ function formatExpiry(expiry) {
   return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' });
 }
 
-/** Gain or loss against the fill price, signed by what it means for the leg. */
-function PctPill({ pct }) {
+/** Stronger colour for a bigger gain or loss. */
+function heatClass(pct) {
+  if (!pct) return '';
+  const size = Math.abs(pct);
+  const level = size < 25 ? 1 : size < 50 ? 2 : 3;
+  return `strike-pct--${pct > 0 ? 'up' : 'down'}${level}`;
+}
+
+function fmtPct(pct) {
   if (pct == null) return '—';
   const rounded = Number(pct.toFixed(1));
-  return (
-    <span className={cn('strike-pct', rounded > 0 && 'strike-pct--up', rounded < 0 && 'strike-pct--down')}>
-      {rounded > 0 ? '+' : ''}{rounded.toFixed(1)}%
-    </span>
-  );
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}%`;
 }
 
-function PnlBar({ pnl, maxPnl }) {
-  if (pnl == null) return <div className="strike-pnl"><span>—</span></div>;
-  return (
-    <div className="strike-pnl">
-      <span>{signedInr(pnl)}</span>
-      <div className="strike-pnl__lane" aria-hidden="true">
-        {pnl !== 0 && (
-          <div
-            className={pnl > 0 ? 'strike-pnl__up' : 'strike-pnl__down'}
-            style={{ width: `${(Math.abs(pnl) / maxPnl) * 100}%` }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function legValue(column, leg, maxPnl) {
+function legValue(column, leg) {
   switch (column) {
     case 'lots':
       return (
+        <span className={leg.side === 'BUY' ? 'strike-muted' : undefined}>
+          {leg.side === 'SELL' ? 'Sold' : 'Bought'} {leg.lots.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+        </span>
+      );
+    case 'price':
+      return (
         <>
-          <span className={`strike-side strike-side--${leg.side.toLowerCase()}`}>{leg.side}</span>{' '}
-          <span className="strike-lots">{leg.lots.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+          <div className="strike-now">{leg.now == null ? '—' : leg.now.toFixed(2)}</div>
+          <div className="strike-fill">fill {leg.avg.toFixed(2)}</div>
         </>
       );
-    case 'avg':
-      return leg.avg.toFixed(2);
-    case 'now':
-      return leg.now == null ? '—' : <strong>{leg.now.toFixed(2)}</strong>;
     case 'pct':
-      return <PctPill pct={leg.pct} />;
+      return <span className={cn('strike-pct', heatClass(leg.pct))}>{fmtPct(leg.pct)}</span>;
     default:
-      return <PnlBar pnl={leg.pnl} maxPnl={maxPnl} />;
+      return leg.pnl == null ? '—' : <span className={tone(leg.pnl)}>{signedInr(leg.pnl)}</span>;
   }
 }
 
-function LegCells({ type, leg, itm, maxPnl }) {
-  const names = leg?.strategyIds.map(getStrategyDisplayName).join(', ');
-  return SIDES[type].map((column) => (
-    <td
-      key={column}
-      className={cn(`strike-col--${column}`, `strike-${type.toLowerCase()}`, itm && 'strike-itm')}
-      title={names}
-    >
-      {leg && legValue(column, leg, maxPnl)}
+function LegCells({ type, leg }) {
+  const { columns } = SIDES[type];
+  if (!leg) return <td colSpan={columns.length} />;
+  const names = leg.strategyIds.map(getStrategyDisplayName).join(', ');
+  return columns.map((column) => (
+    <td key={column} className={`strike-col--${column} strike-${type.toLowerCase()}`} title={names}>
+      {legValue(column, leg)}
     </td>
   ));
 }
 
-function SpotRow({ spot, rowRef }) {
+function NearestSold({ type, nearest }) {
+  const name = type === 'CE' ? 'call' : 'put';
+  let text = null;
+  if (nearest) {
+    const points = Math.round(Math.abs(nearest.away)).toLocaleString('en-IN');
+    text = nearest.away < 0
+      ? `Sold ${name} ${fmtStrike(nearest.strike)} is ${points} in the money`
+      : `Nearest sold ${name} is ${points} ${type === 'CE' ? 'above' : 'below'}`;
+  }
+  return (
+    <td
+      colSpan={SIDES[type].columns.length}
+      className={cn(`strike-${type.toLowerCase()}`, nearest?.away < 0 && 'strike-spot__itm')}
+    >
+      {text}
+    </td>
+  );
+}
+
+function SpotRow({ spot, nearestSold, rowRef }) {
   return (
     <tr className="strike-spot" ref={rowRef}>
-      <td colSpan={CE_ORDER.length} />
-      <th scope="row" className="strike-col--strike">
-        Spot {spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+      <NearestSold type="CE" nearest={nearestSold.CE} />
+      <th scope="row" className="strike-col--strike" aria-label="Spot">
+        {spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
       </th>
-      <td colSpan={PE_ORDER.length} />
+      <NearestSold type="PE" nearest={nearestSold.PE} />
     </tr>
   );
 }
 
-function HeaderCells({ type }) {
-  return SIDES[type].map((column) => (
-    <th key={column} scope="col" className={`strike-col--${column} strike-${type.toLowerCase()}`}>
-      {type} {HEADERS[column]}
+function SideTitle({ type, pnl }) {
+  const { title, columns } = SIDES[type];
+  return (
+    <th scope="colgroup" colSpan={columns.length} className={`strike-${type.toLowerCase()}`}>
+      {title} <span className={cn('strike-title__pnl', tone(pnl))}>{signedInr(pnl)}</span>
     </th>
-  ));
+  );
 }
 
-function TotalCells({ type, value }) {
-  return SIDES[type].map((column) => (
-    <td key={column} className={`strike-col--${column} strike-${type.toLowerCase()}`}>
-      {column === 'pnl' && <span className={tone(value)}>{signedInr(value)}</span>}
-    </td>
+function ColumnHeads({ type }) {
+  return SIDES[type].columns.map((column) => (
+    <th key={column} scope="col" className={`strike-col--${column} strike-${type.toLowerCase()}`}>
+      {COLUMNS[column]}
+    </th>
   ));
 }
 
@@ -142,9 +146,9 @@ function Switch({ label, options, value, onChange }) {
 
 /**
  * The scrolling chain. It centres on spot when it mounts, so the parent remounts it (by key)
- * when the index, expiry or strike view changes. Price updates never move the scroll position.
+ * when the index or expiry changes. Price updates never move the scroll position.
  */
-function Chain({ map, spot, spotButtonRef }) {
+function Chain({ map, spot, spotButtonRef, onOverflowChange }) {
   const boxRef = useRef(null);
   const spotRowRef = useRef(null);
   const settledRef = useRef(false);
@@ -171,54 +175,64 @@ function Chain({ map, spot, spotButtonRef }) {
     };
   }, [spotButtonRef, centreOnSpot]);
 
-  const spotRow = hasSpot && <SpotRow spot={spot} rowRef={spotRowRef} />;
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const check = () => onOverflowChange(box.scrollHeight > box.clientHeight + 1);
+    const observer = new ResizeObserver(check);
+    observer.observe(box);
+    observer.observe(box.firstElementChild);
+    check();
+    return () => observer.disconnect();
+  }, [onOverflowChange]);
+
+  const spotRow = hasSpot && <SpotRow spot={spot} nearestSold={map.nearestSold} rowRef={spotRowRef} />;
   return (
     <div className="strike-map__scroll" ref={boxRef} tabIndex={0} role="region" aria-label="Strike chain">
       <table className="strike-table">
+        <colgroup>
+          {SIDES.CE.columns.map((column) => <col key={column} className={`strike-width--${column}`} />)}
+          <col className="strike-width--strike" />
+          {SIDES.PE.columns.map((column) => <col key={column} className={`strike-width--${column}`} />)}
+        </colgroup>
         <thead>
-          <tr>
-            <HeaderCells type="CE" />
+          <tr className="strike-title">
+            <SideTitle type="CE" pnl={map.pnl.CE} />
+            <td />
+            <SideTitle type="PE" pnl={map.pnl.PE} />
+          </tr>
+          <tr className="strike-heads">
+            <ColumnHeads type="CE" />
             <th scope="col" className="strike-col--strike">Strike</th>
-            <HeaderCells type="PE" />
+            <ColumnHeads type="PE" />
           </tr>
         </thead>
         <tbody>
           {map.rows.map((row, i) => (
             <Fragment key={row.key}>
               {map.spotIndex === i && spotRow}
-              <tr className={cn(row.kind === 'held' && !row.repeat && 'strike-held', row.kind === 'gap' && 'strike-gap')}>
-                <LegCells type="CE" leg={row.CE} itm={hasSpot && row.strike < spot} maxPnl={map.maxPnl} />
-                <th scope="row" className="strike-col--strike">
-                  {fmtStrike(row.strike)}
-                  {row.kind === 'gap' && row.strikeTo !== row.strike && ` – ${fmtStrike(row.strikeTo)}`}
-                </th>
-                <LegCells type="PE" leg={row.PE} itm={hasSpot && row.strike > spot} maxPnl={map.maxPnl} />
+              <tr>
+                <LegCells type="CE" leg={row.CE} />
+                <th scope="row" className={cn('strike-col--strike', row.repeat && 'strike-muted')}>{fmtStrike(row.strike)}</th>
+                <LegCells type="PE" leg={row.PE} />
               </tr>
             </Fragment>
           ))}
           {map.spotIndex === map.rows.length && spotRow}
         </tbody>
-        <tfoot>
-          <tr>
-            <TotalCells type="CE" value={map.pnl.CE} />
-            <th scope="row" className="strike-col--strike">Total</th>
-            <TotalCells type="PE" value={map.pnl.PE} />
-          </tr>
-        </tfoot>
       </table>
     </div>
   );
 }
 
 /**
- * Open option legs on a strike chain: lots, average fill, price now, and PnL in % of the fill and in rupees.
+ * Open option legs on a strike chain, calls left and puts right: lots, price now, fill, and PnL in % and rupees.
  * `positionsStatus` is 'loading' | 'ok' | 'error'; on error the last good positions stay on screen.
  */
 export default function StrikeMap({ positions, configs, positionsStatus }) {
   const [prices, setPrices] = useState({});
   const [pickedScrip, setPickedScrip] = useState(null);
   const [pickedExpiry, setPickedExpiry] = useState(null);
-  const [showAll, setShowAll] = useState(false);
+  const [overflows, setOverflows] = useState(false);
   const goToSpotRef = useRef(null);
 
   const loadSpot = useCallback(async () => {
@@ -244,7 +258,7 @@ export default function StrikeMap({ positions, configs, positionsStatus }) {
   const expiries = [...new Set(indexLegs.map((l) => l.expiry))].sort();
   const expiry = expiries.includes(pickedExpiry) ? pickedExpiry : expiries[0];
   const spot = Number(prices[String(index?.scrip)] || 0);
-  const map = buildStrikeMap(indexLegs.filter((l) => l.expiry === expiry), spot, { showAll });
+  const map = buildStrikeMap(indexLegs.filter((l) => l.expiry === expiry), spot);
 
   if (!map) {
     const message = {
@@ -257,45 +271,57 @@ export default function StrikeMap({ positions, configs, positionsStatus }) {
 
   return (
     <section className="strike-map" aria-label="Strike map">
-      <div className="strike-map__bar">
-        <Switch
-          label="Index"
-          options={indexes.map((i) => ({ value: i.scrip, label: i.name }))}
-          value={index.scrip}
-          onChange={setPickedScrip}
-        />
-        <Switch
-          label="Expiry"
-          options={expiries.map((e) => ({ value: e, label: formatExpiry(e) }))}
-          value={expiry}
-          onChange={setPickedExpiry}
-        />
-        <Switch label="Strikes shown" options={STRIKE_VIEWS} value={showAll} onChange={setShowAll} />
-        {map.spotIndex != null ? (
-          <button type="button" className="strike-map__spot" onClick={() => goToSpotRef.current?.()}>Go to spot</button>
-        ) : (
-          <span className="strike-map__warn">No spot price</span>
-        )}
-        <div className="strike-map__stat">
-          Open P&amp;L <strong className={tone(map.pnl.total)}>{signedInr(map.pnl.total)}</strong>
+      <div className="strike-map__top">
+        <div>
+          <div className="strike-map__label">Open P&amp;L, {index.name} {formatExpiry(expiry)}</div>
+          <div className={cn('strike-map__total', tone(map.pnl.total))}>{signedInr(map.pnl.total)}</div>
         </div>
         {map.sides.map(({ side, pnl, pct }) => (
-          <div key={side} className="strike-map__stat">
-            {side === 'SELL' ? 'Sold legs' : 'Bought legs'} <strong className={tone(pnl)}>{signedInr(pnl)}</strong>
-            <PctPill pct={pct} />
+          <div key={side}>
+            <div className="strike-map__label">{side === 'SELL' ? 'Sold options' : 'Bought hedges'}</div>
+            <div className={cn('strike-map__part', tone(pnl))}>{signedInr(pnl)} ({fmtPct(pct)})</div>
           </div>
         ))}
-        {positionsStatus === 'error' && (
-          <span className="strike-map__warn" role="status">Not updating. Showing the last positions.</span>
-        )}
-        {map.unpriced > 0 && (
-          <span className="strike-map__warn">
-            {map.unpriced} {map.unpriced === 1 ? 'leg has' : 'legs have'} no live price and {map.unpriced === 1 ? 'is' : 'are'} not in the P&amp;L.
-          </span>
-        )}
-        <span className="strike-map__key">P&amp;L % = gain or loss against your fill price. Bar = rupees.</span>
+        <div className="strike-map__controls">
+          {indexes.length > 1 && (
+            <Switch
+              label="Index"
+              options={indexes.map((i) => ({ value: i.scrip, label: i.name }))}
+              value={index.scrip}
+              onChange={setPickedScrip}
+            />
+          )}
+          {expiries.length > 1 && (
+            <Switch
+              label="Expiry"
+              options={expiries.map((e) => ({ value: e, label: formatExpiry(e) }))}
+              value={expiry}
+              onChange={setPickedExpiry}
+            />
+          )}
+          {overflows && map.spotIndex != null && (
+            <button type="button" className="strike-map__spot" onClick={() => goToSpotRef.current?.()}>Go to spot</button>
+          )}
+        </div>
       </div>
-      <Chain key={`${index.scrip}|${expiry}|${showAll}`} map={map} spot={spot} spotButtonRef={goToSpotRef} />
+      {(positionsStatus === 'error' || map.unpriced > 0 || map.spotIndex == null) && (
+        <div className="strike-map__warn" role="status">
+          {positionsStatus === 'error' && <span>Not updating. Showing the last positions.</span>}
+          {map.unpriced > 0 && (
+            <span>
+              {map.unpriced} {map.unpriced === 1 ? 'leg has' : 'legs have'} no live price and {map.unpriced === 1 ? 'is' : 'are'} not in the P&amp;L.
+            </span>
+          )}
+          {map.spotIndex == null && <span>No spot price right now.</span>}
+        </div>
+      )}
+      <Chain
+        key={`${index.scrip}|${expiry}`}
+        map={map}
+        spot={spot}
+        spotButtonRef={goToSpotRef}
+        onOverflowChange={setOverflows}
+      />
     </section>
   );
 }
