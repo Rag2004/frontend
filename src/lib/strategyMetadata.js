@@ -41,6 +41,8 @@ export const STRATEGY_METADATA = {
   NF_CC_Watch: { entry: '09:19', exit: '15:17' },
   NF_CC_Watch_TC: { entry: '09:19', exit: '15:17' },
   NF_CC_Watch_TP: { entry: '09:19', exit: '15:17' },
+  SN_RSI_V2F: { entry: '09:37', exit: '15:15' },
+  NF_RSI_V2F: { entry: '09:37', exit: '15:15' },
   NF_AC_Base: { entry: '09:19', exit: '15:17' },
   NF_AC_Base_TC: { entry: '09:19', exit: '15:17' },
   NF_AC_Base_TP: { entry: '09:19', exit: '15:17' },
