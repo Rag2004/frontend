@@ -69,7 +69,7 @@ function legValue(column, leg) {
 
 function LegCells({ type, leg }) {
   const { columns } = SIDES[type];
-  if (!leg) return <td colSpan={columns.length} />;
+  if (!leg) return columns.map((column) => <td key={column} />);
   const names = leg.strategyIds.map(getStrategyDisplayName).join(', ');
   return columns.map((column) => (
     <td key={column} className={`strike-col--${column} strike-${type.toLowerCase()}`} title={names}>
@@ -272,15 +272,12 @@ export default function StrikeMap({ positions, configs, positionsStatus }) {
   return (
     <section className="strike-map" aria-label="Strike map">
       <div className="strike-map__top">
-        <div>
-          <div className="strike-map__label">Open P&amp;L, {index.name} {formatExpiry(expiry)}</div>
-          <div className={cn('strike-map__total', tone(map.pnl.total))}>{signedInr(map.pnl.total)}</div>
-        </div>
+        <span className="strike-map__name">{index.name} {formatExpiry(expiry)}</span>
         {map.sides.map(({ side, pnl, pct }) => (
-          <div key={side}>
-            <div className="strike-map__label">{side === 'SELL' ? 'Sold options' : 'Bought hedges'}</div>
-            <div className={cn('strike-map__part', tone(pnl))}>{signedInr(pnl)} ({fmtPct(pct)})</div>
-          </div>
+          <span key={side} className="strike-map__part">
+            {side === 'SELL' ? 'Sold options' : 'Bought hedges'}{' '}
+            <strong className={tone(pnl)}>{signedInr(pnl)} ({fmtPct(pct)})</strong>
+          </span>
         ))}
         <div className="strike-map__controls">
           {indexes.length > 1 && (

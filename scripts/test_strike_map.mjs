@@ -29,7 +29,7 @@ test('works out price now for bought legs and keeps sold and bought apart', () =
     pos({ side: 'BUY', avg_price: 90, unrealized_pnl: -650 }),
   ]);
   assert.deepEqual(rows.map((r) => [r.strike, r.repeat, r.CE.side, r.CE.avg, r.CE.now]), [[25000, false, 'SELL', 100, 80], [25000, true, 'BUY', 90, 80]]);
-  assert.equal(pnl.total, 650);
+  assert.equal(pnl.CE, 650);
 });
 
 test('P&L % is signed by what the move means for the leg', () => {
@@ -71,7 +71,7 @@ test('row keys are unique when a strike needs two rows', () => {
 test('a leg without a live price is not counted as zero PnL', () => {
   const m = map([pos({ unrealized_pnl: null }), pos({ strike: 25050, unrealized_pnl: 500 })]);
   assert.equal(m.unpriced, 1);
-  assert.equal(m.pnl.total, 500);
+  assert.equal(m.pnl.CE, 500);
   const leg = m.rows[0].CE;
   assert.equal(leg.now, null);
   assert.equal(leg.pnl, null);

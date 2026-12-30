@@ -104,7 +104,6 @@ export function buildStrikeMap(legs, spot) {
     spotIndex,
     nearestSold: { CE: nearestSold(legs, 'CE', spot), PE: nearestSold(legs, 'PE', spot) },
     pnl: {
-      total: sumPnl(legs),
       CE: sumPnl(legs.filter((l) => l.optionType === 'CE')),
       PE: sumPnl(legs.filter((l) => l.optionType === 'PE')),
     },
